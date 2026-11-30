@@ -15,9 +15,8 @@ resource "dmarcreport_domain" "example" {
   }
 }
 
-# Publish the CNAME with your DNS provider in the same apply. Complete examples for
-# AWS Route 53, Cloudflare, Google Cloud DNS and GoDaddy are in examples/dns/ in the
-# provider repository.
+# Publish the CNAME with your DNS provider in the same apply: see the guide
+# "Hosted DMARC with your DNS provider" (AWS Route 53, Cloudflare, Google Cloud DNS, GoDaddy).
 output "dmarc_cname" {
   description = "The hosted DMARC CNAME to publish in your DNS."
   value       = "${dmarcreport_domain.example.hosted_dmarc_cname_host} CNAME ${dmarcreport_domain.example.hosted_dmarc_cname_value}"

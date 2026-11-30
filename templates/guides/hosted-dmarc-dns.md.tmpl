@@ -1,0 +1,39 @@
+---
+page_title: "Hosted DMARC with your DNS provider"
+description: |-
+  Add a domain with hosted DMARC and publish its CNAME with your DNS provider in one apply.
+---
+
+# Hosted DMARC with your DNS provider
+
+With hosted DMARC, DMARC Report hosts the domain's DMARC record. You publish one CNAME in your DNS: `_dmarc.<domain>` pointing to DMARC Report. The `dmarcreport_domain` resource returns both parts as `hosted_dmarc_cname_host` and `hosted_dmarc_cname_value`, so your DNS provider can publish the record in the same apply.
+
+Each configuration below is complete and works with Terraform and OpenTofu. Set `DMARCREPORT_API_KEY` (and `DMARCREPORT_ACCOUNT_ID` if the token can use several accounts) plus your DNS provider's credentials, then:
+
+```sh
+terraform init && terraform apply -var domain=example.com   # or: tofu init && tofu apply ...
+```
+
+After the apply, `hosted_dmarc_cname_status` shows `found` once DMARC Report sees the CNAME. DNS changes can take a while to propagate; run `terraform apply -refresh-only` later to update it.
+
+## AWS Route 53
+
+{{ tffile "examples/dns/aws-route53/main.tf" }}
+
+## Cloudflare
+
+Keep the record DNS-only (`proxied = false`). A proxied record answers with Cloudflare IPs instead of the CNAME, and DMARC lookups fail.
+
+{{ tffile "examples/dns/cloudflare/main.tf" }}
+
+## Google Cloud DNS
+
+Cloud DNS needs fully qualified names: both the name and the target end with a dot.
+
+{{ tffile "examples/dns/google-cloud-dns/main.tf" }}
+
+## GoDaddy
+
+There is no official GoDaddy provider. The community provider `n3integration/godaddy` manages the whole zone and deletes records that are not in the configuration. Import the zone first, or publish the CNAME by hand from the `dmarc_cname` output.
+
+{{ tffile "examples/dns/godaddy/main.tf" }}

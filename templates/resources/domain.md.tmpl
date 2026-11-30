@@ -1,0 +1,24 @@
+---
+page_title: "DMARC Report: {{ .Name }}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{ .Name }} ({{ .Type }})
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{ tffile .ExampleFile }}
+
+To publish the hosted DMARC CNAME with your DNS provider in the same apply, see the guide [Hosted DMARC with your DNS provider](../guides/hosted-dmarc-dns).
+
+## Import
+
+Import a domain by `<account_id>/<domain id or slug>`. Import never re-adds the domain, so its report history is kept.
+
+{{ codefile "shell" .ImportFile }}
+
+{{ .SchemaMarkdown | trimspace }}
