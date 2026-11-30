@@ -60,7 +60,7 @@ resource "aws_route53_record" "dmarc" {
 
 The same configuration works with `terraform init` and `tofu init`. Full reference: [docs/](docs/).
 
-Complete examples with the CNAME in **AWS Route 53, Cloudflare, Google Cloud DNS and GoDaddy**: [examples/dns/](examples/dns/).
+Complete examples with the CNAME in **AWS Route 53, Cloudflare, Google Cloud DNS and GoDaddy**: the guide [Hosted DMARC with your DNS provider](https://registry.terraform.io/providers/duocircle/dmarcreport/latest/docs/guides/hosted-dmarc-dns), or [examples/dns/](examples/dns/) in this repository.
 
 | Setting | Provider attribute | Environment variable | Default |
 |---|---|---|---|
@@ -88,7 +88,7 @@ Requirements: Go 1.27+, Terraform and/or OpenTofu.
 make test        # full suite against an in-memory fake API, Terraform
 make test-tofu   # the same with OpenTofu
 make lint
-make generate    # docs/ from examples/ and schema descriptions
+make generate    # docs/ from templates/, examples/ and schema descriptions
 ```
 
 Against a real, non-production API (the tests refuse production):

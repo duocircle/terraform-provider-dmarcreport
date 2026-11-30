@@ -36,5 +36,5 @@ Terraform/OpenTofu provider for DMARC Report (`duocircle/dmarcreport`), built on
 
 ## Conventions
 
-- Commits: `ADD:/CHANGE:/FIX: <what>`. Feature branches, squash merge only (`main` is protected: PR and green checks required). Tags `v0.1.x` trigger the signed release (`.github/workflows/release.yml`).
+- Commits: `ADD:/CHANGE:/FIX: <what>`. Feature branches, squash merge only (`main` is protected: PR and green checks required). Tags `v*` trigger the signed release (`.github/workflows/release.yml`).
 - Versions: latest stable, verified at the source. Go modules and tools pinned exactly; GitHub Actions pinned to the major tag (e.g. `@v7`), except actions that receive the GPG signing key in `release.yml`: those are pinned by SHA. Secrets go on the steps that need them, not on the job.

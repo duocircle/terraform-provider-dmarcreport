@@ -136,6 +136,11 @@ type DmarcPolicy struct {
 	ADKIM string `json:"adkim,omitempty"`
 	ASPF  string `json:"aspf,omitempty"`
 	FO    string `json:"fo,omitempty"`
+	T     string `json:"t,omitempty"`
+	NP    string `json:"np,omitempty"`
+	// Report addresses besides DMARC Report's own, as plain email addresses (the API adds mailto:).
+	AdditionalRUA []string `json:"additional_rua_emails,omitempty"`
+	AdditionalRUF []string `json:"additional_ruf_emails,omitempty"`
 }
 
 // Account is an account (team) the token can use.

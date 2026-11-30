@@ -193,6 +193,24 @@ func TestPublishNotPublishedIsError(t *testing.T) {
 	}
 }
 
+func TestPublishSendsEveryTag(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		want := `{"p":"reject","sp":"none","pct":50,"adkim":"s","aspf":"r","fo":"1:d","t":"y","np":"reject",` +
+			`"additional_rua_emails":["a@example.com"],"additional_ruf_emails":["f@example.com"],"publish":"true"}`
+		if string(b) != want {
+			t.Errorf("body = %s\nwant   %s", b, want)
+		}
+		writeJSON(w, 200, map[string]any{"published": true})
+	})
+	pct := int64(50)
+	err := c.PublishDmarcPolicy(context.Background(), "1", "2", DmarcPolicy{P: "reject", SP: "none", Pct: &pct, ADKIM: "s", ASPF: "r",
+		FO: "1:d", T: "y", NP: "reject", AdditionalRUA: []string{"a@example.com"}, AdditionalRUF: []string{"f@example.com"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestListAccountsMergesOwnedAndInvited(t *testing.T) {
 	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v2/accounts" {
