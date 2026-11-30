@@ -1,9 +1,9 @@
 name: Tests
 
+# Runs on pull requests only: main is protected, so every change reaches it through a PR
+# whose checks already passed.
 on:
   pull_request:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
