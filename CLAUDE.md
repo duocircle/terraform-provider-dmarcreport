@@ -7,7 +7,7 @@ Terraform/OpenTofu provider for DMARC Report (`duocircle/dmarcreport`), built on
 - `internal/client` — hand-written client for the DMARC Report API v2 domain endpoints (Bearer token, rate limit 18 req/20 s, retries).
 - `internal/provider` — provider, `dmarcreport_domain` resource, `dmarcreport_domains` data source.
 - `internal/provider/fakeapi_test.go` — in-memory fake of the API. Its status codes and messages must match the real API; update it when the API changes.
-- `examples/` → `docs/` via `make generate` (tfplugindocs). Commit `docs/`; CI fails if it is stale.
+- `templates/` + `examples/` → `docs/` via `make generate` (tfplugindocs). Page layout lives in `templates/` (provider page, resource, data source, `guides/`); field descriptions come from the schema (`.SchemaMarkdown`), never copied by hand. Commit `docs/`; CI fails if it is stale.
 
 ## Commands
 

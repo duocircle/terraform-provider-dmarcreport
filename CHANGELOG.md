@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+NOTES:
+
+* provider: Documentation reorganized: authentication and report history on the provider page, import on the resource page, and a new guide "Hosted DMARC with your DNS provider" (AWS Route 53, Cloudflare, Google Cloud DNS, GoDaddy). No code changes.
+
 ## 0.1.0
 
 NOTES:
