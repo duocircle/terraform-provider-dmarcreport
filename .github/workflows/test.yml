@@ -1,0 +1,143 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go build -v ./...
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+
+  generate:
+    name: Generated docs are up to date
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - run: make generate
+      - run: |
+          git diff --compact-summary --exit-code || \
+            (echo; echo "Run 'make generate' and commit the result."; exit 1)
+
+  # Full suite against the in-memory fake API, with each CLI. Runs on every PR and needs no secrets.
+  test-terraform:
+    name: 'Tests: Terraform ${{ matrix.terraform }}'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        terraform: ['1.13.*', '1.14.*', 'latest']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ matrix.terraform }}
+          terraform_wrapper: false
+      - run: go test -v -coverpkg=./internal/... -coverprofile=cover.out ./internal/...
+      - name: Coverage gate (80%)
+        if: matrix.terraform == 'latest'
+        run: |
+          total=$(go tool cover -func=cover.out | awk '/^total:/ {sub("%","",$3); print $3}')
+          echo "Total coverage: ${total}%"
+          awk -v t="$total" 'BEGIN { exit (t < 80) }' || { echo "Coverage below 80%"; exit 1; }
+
+  test-opentofu:
+    name: 'Tests: OpenTofu latest'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      # Sets TF_ACC_TERRAFORM_PATH, TF_ACC_PROVIDER_NAMESPACE and TF_ACC_PROVIDER_HOST for tofu.
+      - uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_wrapper: false
+          provider_acceptance_tests: true
+      - run: go test -v ./internal/...
+
+  # The same suite against the API in the repo variable DMARCREPORT_API_URL (never production:
+  # the tests refuse it). Runs only when the repo has the variable (never for forks), one job at a time: the jobs share one token and its rate limit.
+  acceptance:
+    name: 'Acceptance: ${{ matrix.cli }}'
+    needs: [test-terraform, test-opentofu]
+    # Not for Dependabot PRs: GitHub does not pass Actions secrets to them.
+    if: vars.DMARCREPORT_API_URL != '' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency: dmarcreport-acceptance
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        cli: [terraform, opentofu]
+    env:
+      DMARCREPORT_API_URL: ${{ vars.DMARCREPORT_API_URL }}
+      DMARCREPORT_ACCOUNT_ID: ${{ vars.DMARCREPORT_ACCOUNT_ID }}
+    steps:
+      # Fail fast with a clear message when the repo is only partly set up.
+      # Only whether the secret exists is passed, never its value.
+      - name: Check API configuration
+        env:
+          HAS_API_KEY: ${{ secrets.DMARCREPORT_API_KEY != '' }}
+        run: |
+          if [ "$HAS_API_KEY" != "true" ]; then
+            echo "::error::DMARCREPORT_API_URL is set but the DMARCREPORT_API_KEY secret is missing. Run: gh secret set DMARCREPORT_API_KEY --repo $GITHUB_REPOSITORY"
+            exit 1
+          fi
+          echo "API: $DMARCREPORT_API_URL, account: ${DMARCREPORT_ACCOUNT_ID:-auto-detected}"
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - if: matrix.cli == 'terraform'
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - if: matrix.cli == 'opentofu'
+        uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_wrapper: false
+          provider_acceptance_tests: true
+      # The API key is set only on the steps that call the API, not on the setup actions.
+      - name: Sweep leftover tfacc-* domains
+        run: go test ./internal/provider -sweep=test
+        env:
+          DMARCREPORT_API_KEY: ${{ secrets.DMARCREPORT_API_KEY }}
+      - run: go test -v -timeout 60m ./internal/provider
+        env:
+          TF_ACC: "1"
+          DMARCREPORT_API_KEY: ${{ secrets.DMARCREPORT_API_KEY }}

@@ -1,0 +1,58 @@
+# Terraform Provider release workflow.
+name: Release
+
+# This GitHub action creates a release when a tag that matches the pattern
+# "v*" (e.g. v0.1.0) is created.
+on:
+  push:
+    tags:
+      - 'v*'
+
+# Releases need permissions to read and write the repository contents.
+# GitHub considers creating releases and uploading assets as writing contents.
+permissions:
+  contents: write
+
+jobs:
+  goreleaser:
+    name: Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Allow goreleaser to access older tag information.
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+      - name: Release notes from CHANGELOG.md
+        # The section "## X.Y.Z" for this tag becomes the GitHub release text.
+        # Written outside the checkout: GoReleaser refuses a dirty working tree.
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v h="## $v" '$0 == h || index($0, h " ") == 1 {f=1; next} /^## / {f=0} f' CHANGELOG.md \
+            | sed '/./,$!d' > "$RUNNER_TEMP/release-notes.md"
+          if [ ! -s "$RUNNER_TEMP/release-notes.md" ]; then
+            echo "::error::CHANGELOG.md has no section '## $v'"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/release-notes.md"
+      - name: Import GPG key
+        # Pinned by SHA (not @v7): this action receives the GPG private key.
+        uses: crazy-max/ghaction-import-gpg@2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0
+        id: import_gpg
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.PASSPHRASE }}
+      - name: Run GoReleaser
+        # Pinned by SHA (not @v7): this action runs with the imported signing key and GITHUB_TOKEN.
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          # The GoReleaser binary itself, pinned exactly (the action defaults to the moving "~> v2").
+          version: v2.20.3
+          args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
+        env:
+          # GitHub sets the GITHUB_TOKEN secret automatically.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}
