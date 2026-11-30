@@ -94,8 +94,9 @@ make generate    # docs/ from examples/ and schema descriptions
 Against a real, non-production API (the tests refuse production):
 
 ```sh
-export DMARCREPORT_API_URL=<API URL> DMARCREPORT_API_KEY=...
-# DMARCREPORT_ACCOUNT_ID=...   only if the token can use several accounts
+export DMARCREPORT_API_URL=<API URL>   # a non-production API; the tests refuse production
+export DMARCREPORT_API_KEY=<API token> # write-enabled token of a test account
+# export DMARCREPORT_ACCOUNT_ID=...    # only if the token can use several accounts
 make testacc
 make sweep       # delete tfacc-* domains left by failed tests
 ```
