@@ -31,7 +31,7 @@ Terraform/OpenTofu provider for DMARC Report (`duocircle/dmarcreport`), built on
 - The GitHub release text is the `CHANGELOG.md` section for the tag: `## X.Y.Z` (tag `vX.Y.Z`), or `## X.Y.Z (anything)`, up to the next `## `. The heading itself is not included. `release.yml` extracts it and passes it to GoReleaser with `--release-notes`; a missing or empty section fails the release before anything is built.
 - Keep `changelog.disable` unset in `.goreleaser.yml`: it would also drop the `--release-notes` text.
 - `CHANGELOG.md` follows the HashiCorp format: newest version on top; categories `BREAKING CHANGES:`, `NOTES:`, `FEATURES:`, `ENHANCEMENTS:`, `BUG FIXES:` (only those with entries); entries `* <subsystem>: <user-facing change>` with subsystem `provider`, `resource/dmarcreport_domain`, `data-source/dmarcreport_domains`; `provider` entries first.
-- Steps: a PR adds the `## X.Y.Z` section (squash merge), `main` is green, then `git tag vX.Y.Z && git push origin vX.Y.Z`. Check the text first with `v=X.Y.Z; awk -v h="## $v" '$0 == h || index($0, h " ") == 1 {f=1; next} /^## / {f=0} f' CHANGELOG.md`.
+- Steps: a PR adds the `## X.Y.Z` section; its checks pass and it is merged (CI runs on PRs only, not on `main`). Then `git tag vX.Y.Z`, check `git rev-parse vX.Y.Z^{commit}` is the merge commit, and `git push origin refs/tags/vX.Y.Z`. Check the text first with `v=X.Y.Z; awk -v h="## $v" '$0 == h || index($0, h " ") == 1 {f=1; next} /^## / {f=0} f' CHANGELOG.md`.
 - Versions: patch for bug fixes, minor for new features, `BREAKING CHANGES:` for incompatible ones (allowed in a minor while on 0.x). A published version is never re-tagged.
 
 ## Conventions
