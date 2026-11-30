@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/duocircle/terraform-provider-dmarcreport/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -43,9 +45,16 @@ var addressRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a
 
 var objectAsOptions = basetypes.ObjectAsOptions{}
 
+var stringSet = types.SetType{ElemType: types.StringType}
+
 var policyAttrTypes = map[string]attr.Type{
 	"p": types.StringType, "sp": types.StringType, "pct": types.Int64Type, "adkim": types.StringType, "aspf": types.StringType,
+	"fo": stringSet, "t": types.StringType, "np": types.StringType,
+	"additional_rua_emails": stringSet, "additional_ruf_emails": stringSet,
 }
+
+// A plain email address: the API adds mailto: itself.
+var emailRe = regexp.MustCompile(`^[^@\s:,;!]+@[^@\s:,;!]+\.[^@\s:,;!]+$`)
 
 // NewDomainResource returns the dmarcreport_domain resource.
 func NewDomainResource() resource.Resource { return &domainResource{} }
@@ -69,6 +78,7 @@ type domainModel struct {
 	HostedDmarcCnameHost   types.String `tfsdk:"hosted_dmarc_cname_host"`
 	HostedDmarcCnameValue  types.String `tfsdk:"hosted_dmarc_cname_value"`
 	HostedDmarcCnameStatus types.String `tfsdk:"hosted_dmarc_cname_status"`
+	HostedDmarcRecord      types.String `tfsdk:"hosted_dmarc_record"`
 }
 
 type policyModel struct {
@@ -77,6 +87,11 @@ type policyModel struct {
 	Pct   types.Int64  `tfsdk:"pct"`
 	ADKIM types.String `tfsdk:"adkim"`
 	ASPF  types.String `tfsdk:"aspf"`
+	FO    types.Set    `tfsdk:"fo"`
+	T     types.String `tfsdk:"t"`
+	NP    types.String `tfsdk:"np"`
+	RUA   types.Set    `tfsdk:"additional_rua_emails"`
+	RUF   types.Set    `tfsdk:"additional_ruf_emails"`
 }
 
 func (r *domainResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -145,7 +160,7 @@ func (r *domainResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 						Validators:          []validator.String{stringvalidator.OneOf(policies...)},
 					},
 					"pct": schema.Int64Attribute{
-						MarkdownDescription: "Percentage of messages the policy applies to, 0–100.",
+						MarkdownDescription: "Percentage of messages the policy applies to, 0–100. RFC 9989 removed this tag; `t` replaces part of it.",
 						Optional:            true,
 						Validators:          []validator.Int64{int64validator.Between(0, 100)},
 					},
@@ -159,7 +174,46 @@ func (r *domainResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 						Optional:            true,
 						Validators:          []validator.String{stringvalidator.OneOf("r", "s")},
 					},
+					"fo": schema.SetAttribute{
+						MarkdownDescription: "Failure reporting options, any of `0` (all checks fail), `1` (any check fails), `d` (DKIM fails), `s` (SPF fails). " +
+							"Needs a forensic report address: `ruf_report = true` or `additional_ruf_emails`. " +
+							"When not set, DMARC Report uses `1` while forensic reports are on, and the provider doesn't track it.",
+						ElementType: types.StringType,
+						Optional:    true,
+						Validators: []validator.Set{setvalidator.SizeAtLeast(1),
+							setvalidator.ValueStringsAre(stringvalidator.OneOf("0", "1", "d", "s"))},
+					},
+					"t": schema.StringAttribute{
+						MarkdownDescription: "Test mode (RFC 9989): `y` asks receivers to report without applying the policy, `n` applies it.",
+						Optional:            true,
+						Validators:          []validator.String{stringvalidator.OneOf("y", "n")},
+					},
+					"np": schema.StringAttribute{
+						MarkdownDescription: "Policy for non-existent subdomains (RFC 9989): `none`, `quarantine` or `reject`.",
+						Optional:            true,
+						Validators:          []validator.String{stringvalidator.OneOf(policies...)},
+					},
+					"additional_rua_emails": schema.SetAttribute{
+						MarkdownDescription: "Aggregate report addresses besides DMARC Report's own, as plain email addresses (`dmarc@example.com`). " +
+							"Reports for another domain are only sent when that domain authorizes them (DMARC external destination verification).",
+						ElementType: types.StringType,
+						Optional:    true,
+						Validators: []validator.Set{setvalidator.SizeAtLeast(1),
+							setvalidator.ValueStringsAre(stringvalidator.RegexMatches(emailRe, "must be a plain email address, without mailto:"))},
+					},
+					"additional_ruf_emails": schema.SetAttribute{
+						MarkdownDescription: "Forensic report addresses besides DMARC Report's own, as plain email addresses. " +
+							"Reports for another domain are only sent when that domain authorizes them (DMARC external destination verification).",
+						ElementType: types.StringType,
+						Optional:    true,
+						Validators: []validator.Set{setvalidator.SizeAtLeast(1),
+							setvalidator.ValueStringsAre(stringvalidator.RegexMatches(emailRe, "must be a plain email address, without mailto:"))},
+					},
 				},
+			},
+			"hosted_dmarc_record": schema.StringAttribute{
+				MarkdownDescription: "The published hosted DMARC record, as DMARC Report serves it. Set when `hosted_dmarc_policy` is set; null otherwise.",
+				Computed:            true,
 			},
 			"slug": schema.StringAttribute{
 				MarkdownDescription: "Domain slug, usable in imports and API paths.",
@@ -224,11 +278,19 @@ func (r *domainResource) ValidateConfig(ctx context.Context, req resource.Valida
 		resp.Diagnostics.AddAttributeError(path.Root("hosted_dmarc_policy"), "hosted_dmarc_policy needs hosted_dmarc",
 			"Set hosted_dmarc = true, or remove hosted_dmarc_policy.")
 	}
+	var p policyModel
+	resp.Diagnostics.Append(m.HostedDmarcPolicy.As(ctx, &p, objectAsOptions)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// RFC 9989 ignores fo without a ruf tag, and the API drops fo when no RUF address is left.
+	if !p.FO.IsNull() && !p.FO.IsUnknown() && !m.RufReport.IsUnknown() && !m.RufReport.ValueBool() && p.RUF.IsNull() {
+		resp.Diagnostics.AddAttributeError(path.Root("hosted_dmarc_policy").AtName("fo"), "fo needs a forensic report address",
+			"Set ruf_report = true or additional_ruf_emails, or remove fo.")
+	}
 	if m.ParkedDomain.IsUnknown() || !m.ParkedDomain.ValueBool() {
 		return
 	}
-	var p policyModel
-	resp.Diagnostics.Append(m.HostedDmarcPolicy.As(ctx, &p, objectAsOptions)...)
 	// Same rule the API applies, checked at plan time so it fails before any change is made.
 	if !p.P.IsUnknown() && p.P.ValueString() != "reject" {
 		resp.Diagnostics.AddAttributeError(path.Root("hosted_dmarc_policy").AtName("p"), "Parked domains need p = reject", "")
@@ -325,6 +387,7 @@ func (r *domainResource) Create(ctx context.Context, req resource.CreateRequest,
 	saved := plan
 	setDomain(&saved, d)
 	saved.HostedDmarc, saved.HostedDmarcPolicy = plan.HostedDmarc, plan.HostedDmarcPolicy
+	saved.HostedDmarcRecord = types.StringNull()
 	resp.Diagnostics.Append(resp.State.Set(ctx, &saved)...)
 	retry := "The domain was created. The next plan shows the missing hosted DMARC settings as an in-place change."
 
@@ -387,6 +450,8 @@ func (r *domainResource) Update(ctx context.Context, req resource.UpdateRequest,
 		// so the next plan still shows the outstanding change.
 		plan.HostedDmarcPolicy = state.HostedDmarcPolicy
 	}
+	// The record is computed; start from the last known one, which a read that can't see it (403) keeps.
+	plan.HostedDmarcRecord = state.HostedDmarcRecord
 	// Re-read even on error: an update can fail after the API saved part of it.
 	var readDiags diag.Diagnostics
 	found := r.readInto(ctx, account, id, &plan, &readDiags)
@@ -493,9 +558,10 @@ func (r *domainResource) publish(ctx context.Context, account string, m domainMo
 		return fmt.Errorf("reading hosted_dmarc_policy: %v", diags)
 	}
 	p := client.DmarcPolicy{P: pm.P.ValueString(), SP: pm.SP.ValueString(), Pct: pm.Pct.ValueInt64Pointer(),
-		ADKIM: pm.ADKIM.ValueString(), ASPF: pm.ASPF.ValueString()}
-	if m.RufReport.ValueBool() {
-		p.FO = "1" // as in the API's default record while forensic reports are on
+		ADKIM: pm.ADKIM.ValueString(), ASPF: pm.ASPF.ValueString(), T: pm.T.ValueString(), NP: pm.NP.ValueString(),
+		FO: strings.Join(setStrings(pm.FO), ":"), AdditionalRUA: setStrings(pm.RUA), AdditionalRUF: setStrings(pm.RUF)}
+	if p.FO == "" && m.RufReport.ValueBool() {
+		p.FO = "1" // fo not managed: as in the API's default record while forensic reports are on
 	}
 	return r.data.Client.PublishDmarcPolicy(ctx, account, m.ID.ValueString(), p)
 }
@@ -517,12 +583,17 @@ func (r *domainResource) readInto(ctx context.Context, account, id string, m *do
 
 	if !d.HostedDmarc {
 		m.HostedDmarcPolicy = types.ObjectNull(policyAttrTypes)
+		m.HostedDmarcRecord = types.StringNull()
 		return true
 	}
 	// Only compare the record when Terraform manages the policy; otherwise any record is fine.
 	// Its RUF address needs no check: the API keeps it in step with ruf_report itself.
 	if m.HostedDmarcPolicy.IsNull() || m.HostedDmarcPolicy.IsUnknown() {
+		m.HostedDmarcRecord = types.StringNull()
 		return true
+	}
+	if m.HostedDmarcRecord.IsUnknown() {
+		m.HostedDmarcRecord = types.StringNull() // kept null if the record can't be read below
 	}
 	record, err := r.data.Client.GetHostedDmarcConfig(ctx, account, m.ID.ValueString())
 	switch {
@@ -533,7 +604,8 @@ func (r *domainResource) readInto(ctx context.Context, account, id string, m *do
 	case err != nil:
 		diags.AddError("Error reading the hosted DMARC record of "+d.Address, err.Error())
 	default:
-		m.HostedDmarcPolicy = policyFromRecord(record)
+		m.HostedDmarcPolicy = policyFromRecord(ctx, record, m.HostedDmarcPolicy)
+		m.HostedDmarcRecord = types.StringValue(record)
 	}
 	return true
 }
@@ -568,8 +640,10 @@ func recordTags(record string) map[string]string {
 	return tags
 }
 
-// policyFromRecord parses the tags Terraform manages out of a DMARC record.
-func policyFromRecord(record string) types.Object {
+// policyFromRecord parses the tags Terraform manages out of a DMARC record. prior is the policy
+// in plan or state: fo is read back only when it is set there, because the API adds a default fo
+// that configurations without fo don't manage.
+func policyFromRecord(ctx context.Context, record string, prior types.Object) types.Object {
 	tags := recordTags(record)
 	str := func(k string) types.String {
 		if v, ok := tags[k]; ok {
@@ -581,8 +655,62 @@ func policyFromRecord(record string) types.Object {
 	if n, err := strconv.ParseInt(tags["pct"], 10, 64); err == nil {
 		pct = types.Int64Value(n)
 	}
+	fo := types.SetNull(types.StringType)
+	var pm policyModel
+	if !prior.IsNull() && !prior.IsUnknown() && !prior.As(ctx, &pm, objectAsOptions).HasError() && !pm.FO.IsNull() {
+		fo = stringSetValue(strings.Split(tags["fo"], ":"))
+	}
 	obj, _ := types.ObjectValue(policyAttrTypes, map[string]attr.Value{
 		"p": str("p"), "sp": str("sp"), "pct": pct, "adkim": str("adkim"), "aspf": str("aspf"),
+		"fo": fo, "t": str("t"), "np": str("np"),
+		"additional_rua_emails": stringSetValue(additionalAddresses(tags["rua"])),
+		"additional_ruf_emails": stringSetValue(additionalAddresses(tags["ruf"])),
 	})
 	return obj
+}
+
+// additionalAddresses returns the plain addresses of a rua/ruf value, without DMARC Report's own.
+func additionalAddresses(uris string) []string {
+	var out []string
+	for _, u := range strings.Split(uris, ",") {
+		u = strings.TrimSpace(u)
+		if len(u) >= 7 && strings.EqualFold(u[:7], "mailto:") {
+			u = u[7:]
+		}
+		u, _, _ = strings.Cut(u, "!") // size limit, e.g. !10m
+		_, host, ok := strings.Cut(u, "@")
+		host = strings.ToLower(host)
+		if !ok || host == "dmarcinput.com" || strings.HasSuffix(host, ".dmarcinput.com") {
+			continue
+		}
+		out = append(out, u)
+	}
+	return out
+}
+
+// stringSetValue builds a set from the non-empty values; null when there are none.
+func stringSetValue(values []string) types.Set {
+	var elems []attr.Value
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			elems = append(elems, types.StringValue(v))
+		}
+	}
+	if len(elems) == 0 {
+		return types.SetNull(types.StringType)
+	}
+	set, _ := types.SetValue(types.StringType, elems)
+	return set
+}
+
+// setStrings returns a set's values sorted, so the record is stable.
+func setStrings(s types.Set) []string {
+	var out []string
+	for _, e := range s.Elements() {
+		if v, ok := e.(types.String); ok {
+			out = append(out, v.ValueString())
+		}
+	}
+	sort.Strings(out)
+	return out
 }

@@ -18,12 +18,18 @@ A domain in a DMARC Report account.
 resource "dmarcreport_domain" "example" {
   address    = "example.com"
   rua_report = true
-  ruf_report = false
+  ruf_report = true
 
   hosted_dmarc = true
   hosted_dmarc_policy = {
-    p   = "quarantine"
-    pct = 100
+    p     = "quarantine"
+    sp    = "reject"
+    adkim = "s"
+    aspf  = "r"
+    fo    = ["1"] # forensic reports when any check fails
+
+    # Reports also go to your own mailbox; that domain must authorize them (RFC 9990).
+    additional_rua_emails = ["dmarc@example.com"]
   }
 
   # Deleting the domain and adding it again deletes its report history.
@@ -37,6 +43,11 @@ resource "dmarcreport_domain" "example" {
 output "dmarc_cname" {
   description = "The hosted DMARC CNAME to publish in your DNS."
   value       = "${dmarcreport_domain.example.hosted_dmarc_cname_host} CNAME ${dmarcreport_domain.example.hosted_dmarc_cname_value}"
+}
+
+output "dmarc_record" {
+  description = "The DMARC record DMARC Report publishes for the domain."
+  value       = dmarcreport_domain.example.hosted_dmarc_record
 }
 ```
 
@@ -73,6 +84,7 @@ terraform import dmarcreport_domain.example 184/example-com
 - `hosted_dmarc_cname_host` (String) Name of the CNAME to publish for hosted DMARC (e.g. `_dmarc.example.com`). Empty when hosted DMARC is off.
 - `hosted_dmarc_cname_status` (String) Whether DMARC Report found the CNAME: `found` or `not_found`. Empty when hosted DMARC is off.
 - `hosted_dmarc_cname_value` (String) Target of the CNAME to publish for hosted DMARC. Empty when hosted DMARC is off.
+- `hosted_dmarc_record` (String) The published hosted DMARC record, as DMARC Report serves it. Set when `hosted_dmarc_policy` is set; null otherwise.
 - `id` (String) Numeric domain ID.
 - `mta_sts_report` (Boolean) Whether MTA-STS reporting is on. Read-only in this version.
 - `slug` (String) Domain slug, usable in imports and API paths.
@@ -86,7 +98,12 @@ Required:
 
 Optional:
 
+- `additional_rua_emails` (Set of String) Aggregate report addresses besides DMARC Report's own, as plain email addresses (`dmarc@example.com`). Reports for another domain are only sent when that domain authorizes them (DMARC external destination verification).
+- `additional_ruf_emails` (Set of String) Forensic report addresses besides DMARC Report's own, as plain email addresses. Reports for another domain are only sent when that domain authorizes them (DMARC external destination verification).
 - `adkim` (String) DKIM alignment: `r` (relaxed) or `s` (strict).
 - `aspf` (String) SPF alignment: `r` (relaxed) or `s` (strict).
-- `pct` (Number) Percentage of messages the policy applies to, 0–100.
+- `fo` (Set of String) Failure reporting options, any of `0` (all checks fail), `1` (any check fails), `d` (DKIM fails), `s` (SPF fails). Needs a forensic report address: `ruf_report = true` or `additional_ruf_emails`. When not set, DMARC Report uses `1` while forensic reports are on, and the provider doesn't track it.
+- `np` (String) Policy for non-existent subdomains (RFC 9989): `none`, `quarantine` or `reject`.
+- `pct` (Number) Percentage of messages the policy applies to, 0–100. RFC 9989 removed this tag; `t` replaces part of it.
 - `sp` (String) Subdomain policy: `none`, `quarantine` or `reject`. Parked domains need `reject`.
+- `t` (String) Test mode (RFC 9989): `y` asks receivers to report without applying the policy, `n` applies it.

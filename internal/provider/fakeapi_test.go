@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -45,6 +46,8 @@ type fakeDomain struct {
 	DmarcStatus string `json:"dmarc_status"`
 	record      string
 }
+
+var policies = []string{"none", "quarantine", "reject"}
 
 func newFakeAPI(t *testing.T) *fakeAPI {
 	f := &fakeAPI{nextID: 100, domains: map[int64]*fakeDomain{},
@@ -136,7 +139,7 @@ func (d *fakeDomain) syncOwnRUF(record string) string {
 	if len(ruf) > 0 {
 		parts = append(parts, "ruf="+strings.Join(ruf, ","))
 	} else {
-		// Like DmarcHeader::Generator.remove_own_ruf: with no RUF address left, fo goes too.
+		// Like the API: with no RUF address left, fo goes too.
 		kept := parts[:0]
 		for _, p := range parts {
 			if !strings.HasPrefix(p, "fo=") {
@@ -325,25 +328,57 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 			reply(w, 422, map[string]any{"error": "Parked domains require a reject subdomain policy (sp=reject)"})
 			return
 		}
+		// Like the API: tag order, mailto: added, invalid values dropped.
+		mailto := func(ours string, extra []string) []string {
+			out := []string{}
+			if ours != "" {
+				out = append(out, "mailto:"+ours)
+			}
+			for _, e := range extra {
+				if e = strings.TrimSpace(e); e != "" {
+					if !strings.HasPrefix(e, "mailto:") {
+						e = "mailto:" + e
+					}
+					out = append(out, e)
+				}
+			}
+			return out
+		}
+		oneOf := func(v string, ok ...string) bool { return v != "" && slices.Contains(ok, v) }
 		rec := "v=DMARC1; p=" + b.P
+		rec += "; rua=" + strings.Join(mailto(d.Slug+".a@dmarcinput.com", b.AdditionalRUA), ",")
+		ownRUF := ""
+		if d.Ruf {
+			ownRUF = d.Slug + ".f@dmarcinput.com"
+		}
+		if ruf := mailto(ownRUF, b.AdditionalRUF); len(ruf) > 0 {
+			rec += "; ruf=" + strings.Join(ruf, ",")
+		}
 		if b.Pct != nil {
 			rec += fmt.Sprintf("; pct=%d", *b.Pct)
 		}
-		rec += "; rua=" + strings.Join(append([]string{"mailto:" + d.Slug + ".a@dmarcinput.com"}, b.AdditionalRUA...), ",")
-		ruf := b.AdditionalRUF
-		if d.Ruf {
-			ruf = append([]string{"mailto:" + d.Slug + ".f@dmarcinput.com"}, ruf...)
-		}
-		if len(ruf) > 0 {
-			rec += "; ruf=" + strings.Join(ruf, ",")
-		}
-		for k, v := range map[string]string{"sp": b.SP, "adkim": b.ADKIM, "aspf": b.ASPF, "fo": b.FO, "np": b.NP, "t": b.T, "psd": b.PSD} {
-			if v != "" {
-				rec += "; " + k + "=" + v
+		for _, tag := range []struct {
+			k, v string
+			ok   []string
+		}{
+			{"t", b.T, []string{"y", "n"}}, {"sp", b.SP, policies}, {"np", b.NP, policies},
+			{"adkim", b.ADKIM, []string{"r", "s"}}, {"aspf", b.ASPF, []string{"r", "s"}},
+		} {
+			if oneOf(tag.v, tag.ok...) {
+				rec += "; " + tag.k + "=" + tag.v
 			}
 		}
+		if b.FO != "" && !slices.ContainsFunc(strings.Split(b.FO, ":"), func(v string) bool { return !oneOf(strings.TrimSpace(v), "0", "1", "d", "s") }) {
+			rec += "; fo=" + b.FO
+		}
+		if oneOf(b.PSD, "y", "n", "u") {
+			rec += "; psd=" + b.PSD
+		}
 		out := map[string]any{"dmarc_record": rec}
-		if b.Publish && d.HostedDmarc {
+		if b.Publish && len(rec) > 255 {
+			out["published"] = false
+			out["publish_error"] = "Cannot publish: record exceeds 255 character limit for Route53 TXT records"
+		} else if b.Publish && d.HostedDmarc {
 			d.record = rec
 			out["published"] = true
 		} else if b.Publish {

@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/duocircle/terraform-provider-dmarcreport/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -501,6 +503,16 @@ func TestDomain_validation(t *testing.T) {
 		"policyNoHosted": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc_policy = { p = \"none\" }", `needs hosted_dmarc`},
 		"parkedWeak": {"example.com", "rua_report = true\nruf_report = false\nparked_domain = true\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\" }",
 			`Parked domains need p = reject`},
+		"foWithoutRuf": {"example.com", "rua_report = true\nruf_report = false\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\"\n fo = [\"1\"] }",
+			`fo needs a forensic report address`},
+		"foInvalid": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\"\n fo = [\"2\"] }",
+			`value must be one of`},
+		"emailMailto": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\"\n additional_rua_emails = [\"mailto:a@example.com\"] }",
+			`plain email address`},
+		"emptySet": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\"\n additional_ruf_emails = [] }",
+			`must contain at least`},
+		"testModeInvalid": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\"\n t = \"yes\" }",
+			`value must be one of`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			resource.UnitTest(t, resource.TestCase{
@@ -599,12 +611,42 @@ func TestProvider_rejectedToken(t *testing.T) {
 
 func TestPolicyFromRecord(t *testing.T) {
 	var p policyModel
-	obj := policyFromRecord("v=DMARC1; p=reject;pct=25 ; rua=mailto:x.a@dmarcinput.com; ADKIM=s")
+	obj := policyFromRecord(context.Background(), "v=DMARC1; p=reject;pct=25 ; rua=mailto:x.a@dmarcinput.com; ADKIM=s; fo=1",
+		types.ObjectNull(policyAttrTypes))
 	if d := obj.As(context.Background(), &p, objectAsOptions); d.HasError() {
 		t.Fatal(d)
 	}
 	if p.P.ValueString() != "reject" || p.Pct.ValueInt64() != 25 || p.ADKIM.ValueString() != "s" || !p.SP.IsNull() || !p.ASPF.IsNull() {
 		t.Fatalf("parsed %+v", p)
+	}
+	// Only our own RUA address, and fo not managed in the prior policy: both read back as null.
+	if !p.RUA.IsNull() || !p.RUF.IsNull() || !p.FO.IsNull() || !p.T.IsNull() || !p.NP.IsNull() {
+		t.Fatalf("parsed %+v", p)
+	}
+}
+
+func TestPolicyFromRecordNewTags(t *testing.T) {
+	ctx := context.Background()
+	prior, _ := types.ObjectValue(policyAttrTypes, map[string]attr.Value{
+		"p": types.StringValue("none"), "sp": types.StringNull(), "pct": types.Int64Null(), "adkim": types.StringNull(),
+		"aspf": types.StringNull(), "t": types.StringNull(), "np": types.StringNull(),
+		"fo":                    stringSetValue([]string{"1"}),
+		"additional_rua_emails": types.SetNull(types.StringType), "additional_ruf_emails": types.SetNull(types.StringType),
+	})
+	record := "v=DMARC1; p=none; rua=mailto:abc.a@dev.dmarcinput.com,MAILTO:Dmarc@Example.com!10m, mailto:b@example.org; " +
+		"ruf=mailto:abc.f@dmarcinput.com,mailto:f@example.com; t=y; np=reject; fo=d:1"
+	var p policyModel
+	if d := policyFromRecord(ctx, record, prior).As(ctx, &p, objectAsOptions); d.HasError() {
+		t.Fatal(d)
+	}
+	got := func(s types.Set) string { return strings.Join(setStrings(s), " ") }
+	if got(p.RUA) != "Dmarc@Example.com b@example.org" || got(p.RUF) != "f@example.com" || got(p.FO) != "1 d" ||
+		p.T.ValueString() != "y" || p.NP.ValueString() != "reject" {
+		t.Fatalf("parsed rua=%q ruf=%q fo=%q t=%v np=%v", got(p.RUA), got(p.RUF), got(p.FO), p.T, p.NP)
+	}
+	// fo managed but missing from the record (e.g. the API dropped it): null, so the plan shows it.
+	if d := policyFromRecord(ctx, "v=DMARC1; p=none", prior).As(ctx, &p, objectAsOptions); d.HasError() || !p.FO.IsNull() {
+		t.Fatalf("fo = %v, %v", p.FO, d)
 	}
 }
 
