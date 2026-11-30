@@ -41,7 +41,7 @@ resource "dmarcreport_domain" "example" {
   hosted_dmarc = true
 
   hosted_dmarc_policy = {
-    p = "quarantine"
+    policy = "quarantine"
   }
 
   lifecycle {

@@ -22,14 +22,15 @@ resource "dmarcreport_domain" "example" {
 
   hosted_dmarc = true
   hosted_dmarc_policy = {
-    p     = "quarantine"
-    sp    = "reject"
-    adkim = "s"
-    aspf  = "r"
-    fo    = ["1"] # forensic reports when any check fails
+    policy                  = "quarantine"
+    subdomain_policy        = "reject"
+    dkim_alignment          = "strict"
+    spf_alignment           = "relaxed"
+    forensic_report_options = ["any_fail"]
+    test_mode               = true # report only, while you check the reports
 
-    # Reports also go to your own mailbox; that domain must authorize them (RFC 9990).
-    additional_rua_emails = ["dmarc@example.com"]
+    # Reports also go to your own mailbox; another domain must authorize them.
+    additional_aggregate_report_emails = ["dmarc@example.com"]
   }
 
   # Deleting the domain and adding it again deletes its report history.
@@ -75,7 +76,7 @@ terraform import dmarcreport_domain.example 184/example-com
 
 - `account_id` (String) Account (numeric ID or slug). Defaults to the provider's `account_id`, or to the token's only account. Can't be changed from Terraform. To manage the domain through another account: add it to that account in DMARC Report, update this value, run `terraform state rm` on the resource, then `terraform import` it as `<new_account_id>/<domain id or slug>`.
 - `hosted_dmarc` (Boolean) Let DMARC Report host the domain's DMARC record. Publish the CNAME from `hosted_dmarc_cname_host` / `hosted_dmarc_cname_value` in your DNS. Needs a plan with hosted services.
-- `hosted_dmarc_policy` (Attributes) Tags of the hosted DMARC record. DMARC Report adds its own RUA/RUF addresses. Without this block the DMARC Report default record is used. Removing the block leaves the published record as it is. Requires `hosted_dmarc = true`. (see [below for nested schema](#nestedatt--hosted_dmarc_policy))
+- `hosted_dmarc_policy` (Attributes) Settings of the hosted DMARC record. DMARC Report adds its own report addresses. Without this block the DMARC Report default record is used. Removing the block leaves the published record as it is. Requires `hosted_dmarc = true`. (see [below for nested schema](#nestedatt--hosted_dmarc_policy))
 - `parked_domain` (Boolean) Parked domain (sends no email). Needs parked-domain quota in the plan. Can't be changed from Terraform on an existing domain: change it in DMARC Report, then update this value.
 
 ### Read-Only
@@ -94,16 +95,16 @@ terraform import dmarcreport_domain.example 184/example-com
 
 Required:
 
-- `p` (String) Policy: `none`, `quarantine` or `reject`. Parked domains need `reject`.
+- `policy` (String) What receivers do with mail that fails DMARC (`p`): `none`, `quarantine` or `reject`. Parked domains need `reject`.
 
 Optional:
 
-- `additional_rua_emails` (Set of String) Aggregate report addresses besides DMARC Report's own, as plain email addresses (`dmarc@example.com`). Reports for another domain are only sent when that domain authorizes them (DMARC external destination verification).
-- `additional_ruf_emails` (Set of String) Forensic report addresses besides DMARC Report's own, as plain email addresses. Reports for another domain are only sent when that domain authorizes them (DMARC external destination verification).
-- `adkim` (String) DKIM alignment: `r` (relaxed) or `s` (strict).
-- `aspf` (String) SPF alignment: `r` (relaxed) or `s` (strict).
-- `fo` (Set of String) Failure reporting options, any of `0` (all checks fail), `1` (any check fails), `d` (DKIM fails), `s` (SPF fails). Needs a forensic report address: `ruf_report = true` or `additional_ruf_emails`. When not set, DMARC Report uses `1` while forensic reports are on, and the provider doesn't track it.
-- `np` (String) Policy for non-existent subdomains (RFC 9989): `none`, `quarantine` or `reject`.
-- `pct` (Number) Percentage of messages the policy applies to, 0–100. RFC 9989 removed this tag; `t` replaces part of it.
-- `sp` (String) Subdomain policy: `none`, `quarantine` or `reject`. Parked domains need `reject`.
-- `t` (String) Test mode (RFC 9989): `y` asks receivers to report without applying the policy, `n` applies it.
+- `additional_aggregate_report_emails` (Set of String) Aggregate report addresses besides DMARC Report's own (`rua`), as plain email addresses (`dmarc@example.com`). Reports for another domain are only sent when that domain authorizes them (DMARC external destination verification).
+- `additional_forensic_report_emails` (Set of String) Forensic report addresses besides DMARC Report's own (`ruf`), as plain email addresses. Reports for another domain are only sent when that domain authorizes them (DMARC external destination verification).
+- `dkim_alignment` (String) DKIM alignment (`adkim`): `relaxed` or `strict`.
+- `forensic_report_options` (Set of String) When to send forensic reports (`fo`), any of `all_fail` (DKIM and SPF both fail), `any_fail` (either fails), `dkim_fail`, `spf_fail`. Needs a forensic report address: `ruf_report = true` or `additional_forensic_report_emails`. When not set, DMARC Report uses `any_fail` while forensic reports are on, and the provider doesn't track it.
+- `nonexistent_subdomain_policy` (String) Policy for subdomains that don't exist in DNS (`np`, RFC 9989): `none`, `quarantine` or `reject`.
+- `policy_percentage` (Number) Percentage of failing mail the policy applies to (`pct`), 0–100. RFC 9989 removed this tag; `test_mode` replaces part of it.
+- `spf_alignment` (String) SPF alignment (`aspf`): `relaxed` or `strict`.
+- `subdomain_policy` (String) Policy for subdomains (`sp`): `none`, `quarantine` or `reject`. Parked domains need `reject`.
+- `test_mode` (Boolean) Test mode (`t`, RFC 9989): `true` asks receivers to report without applying the policy, `false` applies it.

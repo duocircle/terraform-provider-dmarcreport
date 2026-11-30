@@ -13,12 +13,12 @@ import (
 )
 
 const tagsPolicy = `hosted_dmarc_policy = {
-  p                     = "none"
-  fo                    = ["d", "1"]
-  t                     = "y"
-  np                    = "reject"
-  additional_rua_emails = ["dmarc@example.com"]
-  additional_ruf_emails = ["forensic@example.com"]
+  policy                             = "none"
+  forensic_report_options            = ["dkim_fail", "any_fail"]
+  test_mode                          = true
+  nonexistent_subdomain_policy       = "reject"
+  additional_aggregate_report_emails = ["dmarc@example.com"]
+  additional_forensic_report_emails  = ["forensic@example.com"]
 }`
 
 func TestDomain_recordTags(t *testing.T) {
@@ -59,7 +59,7 @@ func TestDomain_recordTags(t *testing.T) {
 			{
 				// Tags removed from the configuration are removed from the record; fo is no longer
 				// managed, so the default fo the provider sends while ruf_report is on is not drift.
-				Config: domainConfig(e, addr, "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\" }"),
+				Config: domainConfig(e, addr, "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { policy = \"none\" }"),
 				Check: resource.ComposeTestCheckFunc(
 					e.checkRecord(addr, "t=y", false),
 					e.checkRecord(addr, "dmarc@example.com", false),
@@ -115,13 +115,13 @@ func TestDomain_recordTooLongKeepsOldPolicy(t *testing.T) {
 		t.Skip("fake API only")
 	}
 	addr := testAddress()
-	short := domainConfig(e, addr, "rua_report = true\nruf_report = false\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\" }")
+	short := domainConfig(e, addr, "rua_report = true\nruf_report = false\nhosted_dmarc = true\nhosted_dmarc_policy = { policy = \"none\" }")
 	var many []string
 	for _, n := range []string{"one", "two", "three", "four", "five", "six", "seven", "eight"} {
 		many = append(many, `"aggregate-reports-`+n+`@example.com"`)
 	}
 	long := domainConfig(e, addr, "rua_report = true\nruf_report = false\nhosted_dmarc = true\n"+
-		"hosted_dmarc_policy = {\n  p = \"none\"\n  additional_rua_emails = ["+strings.Join(many, ", ")+"]\n}")
+		"hosted_dmarc_policy = {\n  policy = \"none\"\n  additional_aggregate_report_emails = ["+strings.Join(many, ", ")+"]\n}")
 	e.run(t, resource.TestCase{
 		CheckDestroy: e.checkDestroy,
 		Steps: []resource.TestStep{
@@ -133,26 +133,43 @@ func TestDomain_recordTooLongKeepsOldPolicy(t *testing.T) {
 	})
 }
 
-// A domain with a policy written by the published v0.1.0 provider plans no changes with this one:
-// the new policy attributes read back as null and fo stays unmanaged.
-func TestDomain_upgradeFromV010PlansNoChanges(t *testing.T) {
+// State written by published providers (schema version 0, DMARC tag names) is upgraded:
+// with the configuration renamed, the first plan shows no changes.
+func TestDomain_upgradeFromV0PlansNoChanges(t *testing.T) {
 	e := newTestEnv(t)
 	if e.real() {
 		t.Skip("fake API only")
 	}
-	addr := testAddress()
-	cfg := domainConfig(e, addr, "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"quarantine\"\n adkim = \"s\" }")
-	resource.UnitTest(t, resource.TestCase{
-		CheckDestroy: e.checkDestroy,
-		Steps: []resource.TestStep{
-			{
-				ExternalProviders: map[string]resource.ExternalProvider{
-					"dmarcreport": {Source: "duocircle/dmarcreport", VersionConstraint: "0.1.0"},
-				},
-				Config: cfg,
-			},
-			{ProtoV6ProviderFactories: factories, Config: cfg, PlanOnly: true},
-			{ProtoV6ProviderFactories: factories, Config: cfg},
+	base := "rua_report = true\nruf_report = true\nhosted_dmarc = true\n"
+	for version, tc := range map[string]struct{ old, renamed string }{
+		"0.1.0": {
+			old:     `hosted_dmarc_policy = { p = "quarantine", adkim = "s" }`,
+			renamed: `hosted_dmarc_policy = { policy = "quarantine", dkim_alignment = "strict" }`,
 		},
-	})
+		"0.2.0": {
+			old: `hosted_dmarc_policy = { p = "quarantine", adkim = "s", t = "y", np = "reject", fo = ["1", "d"],
+  additional_rua_emails = ["dmarc@example.com"] }`,
+			renamed: `hosted_dmarc_policy = { policy = "quarantine", dkim_alignment = "strict", test_mode = true,
+  nonexistent_subdomain_policy = "reject", forensic_report_options = ["any_fail", "dkim_fail"],
+  additional_aggregate_report_emails = ["dmarc@example.com"] }`,
+		},
+	} {
+		t.Run(version, func(t *testing.T) {
+			addr := testAddress()
+			renamed := domainConfig(e, addr, base+tc.renamed)
+			resource.UnitTest(t, resource.TestCase{
+				CheckDestroy: e.checkDestroy,
+				Steps: []resource.TestStep{
+					{
+						ExternalProviders: map[string]resource.ExternalProvider{
+							"dmarcreport": {Source: "duocircle/dmarcreport", VersionConstraint: version},
+						},
+						Config: domainConfig(e, addr, base+tc.old),
+					},
+					{ProtoV6ProviderFactories: factories, Config: renamed, PlanOnly: true},
+					{ProtoV6ProviderFactories: factories, Config: renamed},
+				},
+			})
+		})
+	}
 }

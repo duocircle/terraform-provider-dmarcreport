@@ -47,8 +47,6 @@ type fakeDomain struct {
 	record      string
 }
 
-var policies = []string{"none", "quarantine", "reject"}
-
 func newFakeAPI(t *testing.T) *fakeAPI {
 	f := &fakeAPI{nextID: 100, domains: map[int64]*fakeDomain{},
 		accounts: []map[string]any{{"id": 1, "slug": "default-abc", "title": "Default"}}}

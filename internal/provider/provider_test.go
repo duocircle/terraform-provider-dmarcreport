@@ -112,7 +112,7 @@ func TestDomain_hostedServicesForbiddenKeepsRefreshWorking(t *testing.T) {
 		t.Skip("fake API only")
 	}
 	addr := testAddress()
-	cfg := domainConfig(e, addr, "rua_report = true\nruf_report = false\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"quarantine\" }")
+	cfg := domainConfig(e, addr, "rua_report = true\nruf_report = false\nhosted_dmarc = true\nhosted_dmarc_policy = { policy = \"quarantine\" }")
 	e.run(t, resource.TestCase{
 		CheckDestroy: e.checkDestroy,
 		Steps: []resource.TestStep{
@@ -178,15 +178,15 @@ func TestDomain_basic(t *testing.T) {
 ruf_report   = true
 hosted_dmarc = true
 hosted_dmarc_policy = {
-  p   = "quarantine"
-  pct = 50
+  policy   = "quarantine"
+  policy_percentage = 50
 }`),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(res, tfjsonpath.New("hosted_dmarc"), knownvalue.Bool(true)),
 					statecheck.ExpectKnownValue(res, tfjsonpath.New("hosted_dmarc_cname_host"), knownvalue.StringExact("_dmarc."+addr)),
 					statecheck.ExpectKnownValue(res, tfjsonpath.New("hosted_dmarc_cname_value"), knownvalue.StringRegexp(regexp.MustCompile(`.+`))),
-					statecheck.ExpectKnownValue(res, tfjsonpath.New("hosted_dmarc_policy").AtMapKey("p"), knownvalue.StringExact("quarantine")),
-					statecheck.ExpectKnownValue(res, tfjsonpath.New("hosted_dmarc_policy").AtMapKey("pct"), knownvalue.Int64Exact(50)),
+					statecheck.ExpectKnownValue(res, tfjsonpath.New("hosted_dmarc_policy").AtMapKey("policy"), knownvalue.StringExact("quarantine")),
+					statecheck.ExpectKnownValue(res, tfjsonpath.New("hosted_dmarc_policy").AtMapKey("policy_percentage"), knownvalue.Int64Exact(50)),
 				},
 				Check: e.checkRecord(addr, "ruf=mailto:", true),
 			},
@@ -196,8 +196,8 @@ hosted_dmarc_policy = {
 ruf_report   = false
 hosted_dmarc = true
 hosted_dmarc_policy = {
-  p   = "quarantine"
-  pct = 50
+  policy   = "quarantine"
+  policy_percentage = 50
 }`),
 				Check: e.checkRecord(addr, "ruf=mailto:", false),
 			},
@@ -345,7 +345,7 @@ func TestDomain_policyDriftRevertsToConfig(t *testing.T) {
 		t.Skip("fake API only")
 	}
 	addr := testAddress()
-	cfg := domainConfig(e, addr, "rua_report = true\nruf_report = false\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"quarantine\" }")
+	cfg := domainConfig(e, addr, "rua_report = true\nruf_report = false\nhosted_dmarc = true\nhosted_dmarc_policy = { policy = \"quarantine\" }")
 	e.run(t, resource.TestCase{
 		CheckDestroy: e.checkDestroy,
 		Steps: []resource.TestStep{
@@ -423,11 +423,11 @@ func TestDomain_failedPublishWithForbiddenReadKeepsChangeVisible(t *testing.T) {
 		t.Skip("fake API only")
 	}
 	addr := testAddress()
-	want := domainConfig(e, addr, "rua_report = true\nruf_report = false\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"reject\" }")
+	want := domainConfig(e, addr, "rua_report = true\nruf_report = false\nhosted_dmarc = true\nhosted_dmarc_policy = { policy = \"reject\" }")
 	e.run(t, resource.TestCase{
 		CheckDestroy: e.checkDestroy,
 		Steps: []resource.TestStep{
-			{Config: domainConfig(e, addr, "rua_report = true\nruf_report = false\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"quarantine\" }")},
+			{Config: domainConfig(e, addr, "rua_report = true\nruf_report = false\nhosted_dmarc = true\nhosted_dmarc_policy = { policy = \"quarantine\" }")},
 			{
 				// Publishing the new policy fails, and the record can't be read back (403 after a downgrade).
 				PreConfig:   func() { e.fake.noHostedPlan, e.fake.failPublish = true, true },
@@ -500,18 +500,20 @@ func TestDomain_validation(t *testing.T) {
 		"www":            {"www.example.com", "rua_report = true\nruf_report = true", `Use "example.com"`},
 		"uppercase":      {"Example.com", "rua_report = true\nruf_report = true", `lowercase domain name`},
 		"scheme":         {"https://example.com", "rua_report = true\nruf_report = true", `lowercase domain name`},
-		"policyNoHosted": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc_policy = { p = \"none\" }", `needs hosted_dmarc`},
-		"parkedWeak": {"example.com", "rua_report = true\nruf_report = false\nparked_domain = true\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\" }",
-			`Parked domains need p = reject`},
-		"foWithoutRuf": {"example.com", "rua_report = true\nruf_report = false\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\"\n fo = [\"1\"] }",
-			`fo needs a forensic report address`},
-		"foInvalid": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\"\n fo = [\"2\"] }",
-			`value must be one of`},
-		"emailMailto": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\"\n additional_rua_emails = [\"mailto:a@example.com\"] }",
+		"policyNoHosted": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc_policy = { policy = \"none\" }", `needs hosted_dmarc`},
+		"parkedWeak": {"example.com", "rua_report = true\nruf_report = false\nparked_domain = true\nhosted_dmarc = true\nhosted_dmarc_policy = { policy = \"none\" }",
+			`Parked domains need policy = reject`},
+		"foWithoutRuf": {"example.com", "rua_report = true\nruf_report = false\nhosted_dmarc = true\nhosted_dmarc_policy = { policy = \"none\"\n forensic_report_options = [\"any_fail\"] }",
+			`forensic_report_options needs a forensic report`},
+		"foInvalid": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { policy = \"none\"\n forensic_report_options = [\"2\"] }",
+			`value must\s+be\s+one\s+of`},
+		"emailMailto": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { policy = \"none\"\n additional_aggregate_report_emails = [\"mailto:a@example.com\"] }",
 			`plain email address`},
-		"emptySet": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\"\n additional_ruf_emails = [] }",
-			`must contain at least`},
-		"testModeInvalid": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\"\n t = \"yes\" }",
+		"emptySet": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { policy = \"none\"\n additional_forensic_report_emails = [] }",
+			`must\s+contain\s+at\s+least`},
+		"oldTagName": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { p = \"none\" }",
+			`attribute "policy"\s+is\s+required`},
+		"alignmentInvalid": {"example.com", "rua_report = true\nruf_report = true\nhosted_dmarc = true\nhosted_dmarc_policy = { policy = \"none\"\n dkim_alignment = \"r\" }",
 			`value must be one of`},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -611,16 +613,18 @@ func TestProvider_rejectedToken(t *testing.T) {
 
 func TestPolicyFromRecord(t *testing.T) {
 	var p policyModel
-	obj := policyFromRecord(context.Background(), "v=DMARC1; p=reject;pct=25 ; rua=mailto:x.a@dmarcinput.com; ADKIM=s; fo=1",
+	obj := policyFromRecord(context.Background(), "v=DMARC1; p=reject;pct=25 ; rua=mailto:x.a@dmarcinput.com; ADKIM=s; aspf=x; fo=1",
 		types.ObjectNull(policyAttrTypes))
 	if d := obj.As(context.Background(), &p, objectAsOptions); d.HasError() {
 		t.Fatal(d)
 	}
-	if p.P.ValueString() != "reject" || p.Pct.ValueInt64() != 25 || p.ADKIM.ValueString() != "s" || !p.SP.IsNull() || !p.ASPF.IsNull() {
+	if p.Policy.ValueString() != "reject" || p.PolicyPercentage.ValueInt64() != 25 || p.DKIMAlignment.ValueString() != "strict" ||
+		!p.SubdomainPolicy.IsNull() || !p.SPFAlignment.IsNull() { // aspf=x has no mapping: null
 		t.Fatalf("parsed %+v", p)
 	}
-	// Only our own RUA address, and fo not managed in the prior policy: both read back as null.
-	if !p.RUA.IsNull() || !p.RUF.IsNull() || !p.FO.IsNull() || !p.T.IsNull() || !p.NP.IsNull() {
+	// Only our own RUA address, and forensic options not managed in the prior policy: both read back as null.
+	if !p.AdditionalAggregateEmails.IsNull() || !p.AdditionalForensicEmails.IsNull() || !p.ForensicReportOptions.IsNull() ||
+		!p.TestMode.IsNull() || !p.NonexistentSubdomainPolicy.IsNull() {
 		t.Fatalf("parsed %+v", p)
 	}
 }
@@ -628,10 +632,12 @@ func TestPolicyFromRecord(t *testing.T) {
 func TestPolicyFromRecordNewTags(t *testing.T) {
 	ctx := context.Background()
 	prior, _ := types.ObjectValue(policyAttrTypes, map[string]attr.Value{
-		"p": types.StringValue("none"), "sp": types.StringNull(), "pct": types.Int64Null(), "adkim": types.StringNull(),
-		"aspf": types.StringNull(), "t": types.StringNull(), "np": types.StringNull(),
-		"fo":                    stringSetValue([]string{"1"}),
-		"additional_rua_emails": types.SetNull(types.StringType), "additional_ruf_emails": types.SetNull(types.StringType),
+		"policy": types.StringValue("none"), "subdomain_policy": types.StringNull(), "nonexistent_subdomain_policy": types.StringNull(),
+		"policy_percentage": types.Int64Null(), "test_mode": types.BoolNull(),
+		"dkim_alignment": types.StringNull(), "spf_alignment": types.StringNull(),
+		"forensic_report_options":            stringSetValue([]string{"any_fail"}),
+		"additional_aggregate_report_emails": types.SetNull(types.StringType),
+		"additional_forensic_report_emails":  types.SetNull(types.StringType),
 	})
 	record := "v=DMARC1; p=none; rua=mailto:abc.a@dev.dmarcinput.com,MAILTO:Dmarc@Example.com!10m, mailto:b@example.org; " +
 		"ruf=mailto:abc.f@dmarcinput.com,mailto:f@example.com; t=y; np=reject; fo=d:1"
@@ -640,13 +646,56 @@ func TestPolicyFromRecordNewTags(t *testing.T) {
 		t.Fatal(d)
 	}
 	got := func(s types.Set) string { return strings.Join(setStrings(s), " ") }
-	if got(p.RUA) != "Dmarc@Example.com b@example.org" || got(p.RUF) != "f@example.com" || got(p.FO) != "1 d" ||
-		p.T.ValueString() != "y" || p.NP.ValueString() != "reject" {
-		t.Fatalf("parsed rua=%q ruf=%q fo=%q t=%v np=%v", got(p.RUA), got(p.RUF), got(p.FO), p.T, p.NP)
+	if got(p.AdditionalAggregateEmails) != "Dmarc@Example.com b@example.org" || got(p.AdditionalForensicEmails) != "f@example.com" ||
+		got(p.ForensicReportOptions) != "any_fail dkim_fail" || !p.TestMode.ValueBool() || p.NonexistentSubdomainPolicy.ValueString() != "reject" {
+		t.Fatalf("parsed %+v", p)
 	}
-	// fo managed but missing from the record (e.g. the API dropped it): null, so the plan shows it.
-	if d := policyFromRecord(ctx, "v=DMARC1; p=none", prior).As(ctx, &p, objectAsOptions); d.HasError() || !p.FO.IsNull() {
-		t.Fatalf("fo = %v, %v", p.FO, d)
+	// Forensic options managed but missing from the record (e.g. the API dropped them): null, so the plan shows them.
+	if d := policyFromRecord(ctx, "v=DMARC1; p=none", prior).As(ctx, &p, objectAsOptions); d.HasError() || !p.ForensicReportOptions.IsNull() {
+		t.Fatalf("forensic_report_options = %v, %v", p.ForensicReportOptions, d)
+	}
+}
+
+func TestPolicyMapsToTags(t *testing.T) {
+	pm := policyModel{
+		Policy: types.StringValue("reject"), SubdomainPolicy: types.StringValue("quarantine"),
+		NonexistentSubdomainPolicy: types.StringValue("reject"), PolicyPercentage: types.Int64Value(50),
+		TestMode: types.BoolValue(false), DKIMAlignment: types.StringValue("strict"), SPFAlignment: types.StringValue("relaxed"),
+		ForensicReportOptions:     stringSetValue([]string{"spf_fail", "all_fail"}),
+		AdditionalAggregateEmails: stringSetValue([]string{"a@example.com"}),
+		AdditionalForensicEmails:  types.SetNull(types.StringType),
+	}
+	got := pm.dmarcPolicy(true)
+	if got.P != "reject" || got.SP != "quarantine" || got.NP != "reject" || *got.Pct != 50 || got.T != "n" ||
+		got.ADKIM != "s" || got.ASPF != "r" || got.FO != "0:s" || len(got.AdditionalRUA) != 1 || got.AdditionalRUF != nil {
+		t.Fatalf("dmarcPolicy = %+v", got)
+	}
+	// Forensic options not set: the default fo=1 while forensic reports are on, nothing otherwise.
+	pm.ForensicReportOptions, pm.TestMode = types.SetNull(types.StringType), types.BoolNull()
+	if got := pm.dmarcPolicy(true); got.FO != "1" || got.T != "" {
+		t.Fatalf("dmarcPolicy = %+v", got)
+	}
+	if got := pm.dmarcPolicy(false); got.FO != "" {
+		t.Fatalf("dmarcPolicy = %+v", got)
+	}
+}
+
+func TestPolicyV0Upgrade(t *testing.T) {
+	old := policyV0Model{
+		P: types.StringValue("reject"), SP: types.StringNull(), Pct: types.Int64Value(25),
+		ADKIM: types.StringValue("r"), ASPF: types.StringValue("x"), T: types.StringValue("n"), NP: types.StringValue("none"),
+		FO:  stringSetValue([]string{"d", "1"}),
+		RUA: stringSetValue([]string{"a@example.com"}), RUF: types.SetNull(types.StringType),
+	}
+	var p policyModel
+	if d := old.upgrade().As(context.Background(), &p, objectAsOptions); d.HasError() {
+		t.Fatal(d)
+	}
+	if p.Policy.ValueString() != "reject" || !p.SubdomainPolicy.IsNull() || p.PolicyPercentage.ValueInt64() != 25 ||
+		p.DKIMAlignment.ValueString() != "relaxed" || !p.SPFAlignment.IsNull() || p.TestMode.IsNull() || p.TestMode.ValueBool() ||
+		p.NonexistentSubdomainPolicy.ValueString() != "none" || strings.Join(setStrings(p.ForensicReportOptions), " ") != "any_fail dkim_fail" ||
+		strings.Join(setStrings(p.AdditionalAggregateEmails), " ") != "a@example.com" || !p.AdditionalForensicEmails.IsNull() {
+		t.Fatalf("upgraded %+v", p)
 	}
 }
 
