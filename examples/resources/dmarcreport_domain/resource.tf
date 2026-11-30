@@ -5,14 +5,15 @@ resource "dmarcreport_domain" "example" {
 
   hosted_dmarc = true
   hosted_dmarc_policy = {
-    p     = "quarantine"
-    sp    = "reject"
-    adkim = "s"
-    aspf  = "r"
-    fo    = ["1"] # forensic reports when any check fails
+    policy                  = "quarantine"
+    subdomain_policy        = "reject"
+    dkim_alignment          = "strict"
+    spf_alignment           = "relaxed"
+    forensic_report_options = ["any_fail"]
+    test_mode               = true # report only, while you check the reports
 
-    # Reports also go to your own mailbox; that domain must authorize them (RFC 9990).
-    additional_rua_emails = ["dmarc@example.com"]
+    # Reports also go to your own mailbox; another domain must authorize them.
+    additional_aggregate_report_emails = ["dmarc@example.com"]
   }
 
   # Deleting the domain and adding it again deletes its report history.

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.3.0
+
+BREAKING CHANGES:
+
+* resource/dmarcreport_domain: `hosted_dmarc_policy` attributes have readable names and values. Rename them in your configuration; existing state is migrated automatically and the first plan after the rename shows no changes:
+
+| Before | After |
+|---|---|
+| `p` | `policy` |
+| `sp` | `subdomain_policy` |
+| `np` | `nonexistent_subdomain_policy` |
+| `pct` | `policy_percentage` |
+| `t = "y"` / `"n"` | `test_mode = true` / `false` |
+| `adkim = "r"` / `"s"` | `dkim_alignment = "relaxed"` / `"strict"` |
+| `aspf = "r"` / `"s"` | `spf_alignment = "relaxed"` / `"strict"` |
+| `fo = ["0", "1", "d", "s"]` | `forensic_report_options = ["all_fail", "any_fail", "dkim_fail", "spf_fail"]` |
+| `additional_rua_emails` | `additional_aggregate_report_emails` |
+| `additional_ruf_emails` | `additional_forensic_report_emails` |
+
+NOTES:
+
+* resource/dmarcreport_domain: The published record and `hosted_dmarc_record` keep standard DMARC tag syntax.
+
 ## 0.2.0
 
 ENHANCEMENTS:
