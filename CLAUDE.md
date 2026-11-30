@@ -13,7 +13,7 @@ Terraform/OpenTofu provider for DMARC Report (`duocircle/dmarcreport`), built on
 
 - `make test` — full suite against the fake API with Terraform (no account needed).
 - `make test-tofu` — same suite with OpenTofu.
-- `make testacc` — against a real API; needs `DMARCREPORT_API_URL` (never production; the tests refuse it) and `DMARCREPORT_API_KEY`; `DMARCREPORT_ACCOUNT_ID` only when the token can use several accounts.
+- `make testacc` — against a real API, run by hand only (not in CI: it creates and deletes domains, which sends account emails); needs `DMARCREPORT_API_URL` (never production; the tests refuse it) and `DMARCREPORT_API_KEY`; `DMARCREPORT_ACCOUNT_ID` only when the token can use several accounts.
 - `make sweep` — delete `tfacc-*` domains left by failed tests.
 - `make lint`, `make generate`.
 
