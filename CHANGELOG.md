@@ -4,7 +4,7 @@
 
 NOTES:
 
-* provider: Documentation for 0.3: new guide "Upgrade to version 0.3", a DMARC policy section in the guide "Hosted DMARC with your DNS provider", and examples that require `~> 0.3`. No code changes.
+* provider: Documentation for 0.3: a DMARC policy section in the guide "Hosted DMARC with your DNS provider", and examples that require `~> 0.3`. No code changes.
 
 ## 0.3.0
 
