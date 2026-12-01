@@ -24,7 +24,7 @@ terraform {
   required_providers {
     dmarcreport = {
       source  = "duocircle/dmarcreport"
-      version = "~> 0.1"
+      version = "~> 0.3"
     }
     aws = {
       source  = "hashicorp/aws"
@@ -75,7 +75,7 @@ terraform {
   required_providers {
     dmarcreport = {
       source  = "duocircle/dmarcreport"
-      version = "~> 0.1"
+      version = "~> 0.3"
     }
     cloudflare = {
       source  = "cloudflare/cloudflare"
@@ -128,7 +128,7 @@ terraform {
   required_providers {
     dmarcreport = {
       source  = "duocircle/dmarcreport"
-      version = "~> 0.1"
+      version = "~> 0.3"
     }
     google = {
       source  = "hashicorp/google"
@@ -200,7 +200,7 @@ terraform {
   required_providers {
     dmarcreport = {
       source  = "duocircle/dmarcreport"
-      version = "~> 0.1"
+      version = "~> 0.3"
     }
     godaddy = {
       source  = "n3integration/godaddy"
@@ -246,3 +246,29 @@ output "dmarc_cname" {
   value       = "${dmarcreport_domain.this.hosted_dmarc_cname_host} CNAME ${dmarcreport_domain.this.hosted_dmarc_cname_value}"
 }
 ```
+
+## Set the DMARC policy
+
+Without `hosted_dmarc_policy`, DMARC Report publishes its default record. Add the block to choose the policy. A safe rollout starts with `none`, then moves to `quarantine` and `reject` once the reports show that your own mail passes:
+
+```terraform
+resource "dmarcreport_domain" "this" {
+  address      = var.domain
+  rua_report   = true
+  ruf_report   = true
+  hosted_dmarc = true
+
+  hosted_dmarc_policy = {
+    policy                  = "quarantine"
+    policy_percentage       = 25 # apply it to a quarter of the failing mail first
+    subdomain_policy        = "quarantine"
+    forensic_report_options = ["any_fail"]
+  }
+}
+
+output "dmarc_record" {
+  value = dmarcreport_domain.this.hosted_dmarc_record
+}
+```
+
+`hosted_dmarc_record` shows the record DMARC Report publishes, for example `v=DMARC1; p=quarantine; ...`. See the [`dmarcreport_domain` resource](../resources/domain) for every policy attribute.
