@@ -2,6 +2,10 @@
 
 ## 0.4.0
 
+NOTES:
+
+* provider: Guide "Hosted DMARC with your DNS provider": new section "Check what DNS serves" with a `check` block on `dmarc_record_errors`. In the examples, the output with the hosted record is now named `hosted_dmarc_record`.
+
 ENHANCEMENTS:
 
 * data-source/dmarcreport_domains: Add `dmarc_record` and `dmarc_record_errors` to each domain
