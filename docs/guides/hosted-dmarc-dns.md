@@ -24,7 +24,7 @@ terraform {
   required_providers {
     dmarcreport = {
       source  = "duocircle/dmarcreport"
-      version = "~> 0.3"
+      version = "~> 0.4"
     }
     aws = {
       source  = "hashicorp/aws"
@@ -75,7 +75,7 @@ terraform {
   required_providers {
     dmarcreport = {
       source  = "duocircle/dmarcreport"
-      version = "~> 0.3"
+      version = "~> 0.4"
     }
     cloudflare = {
       source  = "cloudflare/cloudflare"
@@ -128,7 +128,7 @@ terraform {
   required_providers {
     dmarcreport = {
       source  = "duocircle/dmarcreport"
-      version = "~> 0.3"
+      version = "~> 0.4"
     }
     google = {
       source  = "hashicorp/google"
@@ -200,7 +200,7 @@ terraform {
   required_providers {
     dmarcreport = {
       source  = "duocircle/dmarcreport"
-      version = "~> 0.3"
+      version = "~> 0.4"
     }
     godaddy = {
       source  = "n3integration/godaddy"
