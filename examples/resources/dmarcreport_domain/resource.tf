@@ -29,7 +29,15 @@ output "dmarc_cname" {
   value       = "${dmarcreport_domain.example.hosted_dmarc_cname_host} CNAME ${dmarcreport_domain.example.hosted_dmarc_cname_value}"
 }
 
-output "dmarc_record" {
+output "hosted_dmarc_record" {
   description = "The DMARC record DMARC Report publishes for the domain."
   value       = dmarcreport_domain.example.hosted_dmarc_record
+}
+
+output "dmarc_record_in_dns" {
+  description = "The DMARC record DMARC Report last saw in DNS, and any problems it found."
+  value = {
+    record = dmarcreport_domain.example.dmarc_record
+    errors = dmarcreport_domain.example.dmarc_record_errors
+  }
 }

@@ -70,6 +70,8 @@ type domainModel struct {
 	HostedDmarcCnameValue  types.String `tfsdk:"hosted_dmarc_cname_value"`
 	HostedDmarcCnameStatus types.String `tfsdk:"hosted_dmarc_cname_status"`
 	HostedDmarcRecord      types.String `tfsdk:"hosted_dmarc_record"`
+	DmarcRecord            types.String `tfsdk:"dmarc_record"`
+	DmarcRecordErrors      types.List   `tfsdk:"dmarc_record_errors"`
 }
 
 func (r *domainResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -141,6 +143,15 @@ func domainSchema(policy schema.Attribute, version int64) schema.Schema {
 			},
 			"dmarc_status": schema.StringAttribute{
 				MarkdownDescription: "DMARC status DMARC Report detected: `dmarc_inactive`, `dmarc_active` or `dmarc_record_published`.",
+				Computed:            true,
+			},
+			"dmarc_record": schema.StringAttribute{
+				MarkdownDescription: dnsRecordDescription,
+				Computed:            true,
+			},
+			"dmarc_record_errors": schema.ListAttribute{
+				MarkdownDescription: dnsRecordErrorsDescription,
+				ElementType:         types.StringType,
 				Computed:            true,
 			},
 			"mta_sts_report": schema.BoolAttribute{
@@ -534,6 +545,7 @@ func setDomain(m *domainModel, d *client.Domain) {
 	m.ParkedDomain = types.BoolValue(d.ParkedDomain)
 	m.HostedDmarc = types.BoolValue(d.HostedDmarc)
 	m.DmarcStatus = types.StringValue(d.DmarcStatus)
+	m.DmarcRecord, m.DmarcRecordErrors = dnsRecord(d)
 	m.MtaStsReport = types.BoolValue(d.MtaStsReport)
 	host, value, status := "", "", ""
 	if d.HostedServices != nil && d.HostedServices.Dmarc != nil {
@@ -599,4 +611,24 @@ func setStrings(s types.Set) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+const (
+	dnsRecordDescription = "The DMARC record DMARC Report last saw in the domain's DNS, from its regular DNS refresh (about every 3 hours), in normalized tag order. " +
+		"A hosted DMARC change made in the DMARC Report UI shows here at once; one made through the API, as this provider does, only after the next refresh. " +
+		"Until then it can differ from `hosted_dmarc_record`. Null when DMARC Report has seen no record."
+	dnsRecordErrorsDescription = "Problems DMARC Report found in `dmarc_record`. Null when there are none."
+)
+
+// dnsRecord maps the API's dmarc_record and dmarc_record_errors; empty values are null.
+func dnsRecord(d *client.Domain) (types.String, types.List) {
+	rec := types.StringPointerValue(d.DmarcRecord)
+	if d.DmarcRecord != nil && *d.DmarcRecord == "" {
+		rec = types.StringNull()
+	}
+	errs := types.ListNull(types.StringType)
+	if len(d.DmarcRecordErrors) > 0 {
+		errs, _ = types.ListValueFrom(context.Background(), types.StringType, d.DmarcRecordErrors)
+	}
+	return rec, errs
 }

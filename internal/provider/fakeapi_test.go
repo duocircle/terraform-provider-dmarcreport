@@ -44,7 +44,10 @@ type fakeDomain struct {
 	Parked      bool   `json:"parked_domain"`
 	HostedDmarc bool   `json:"hosted_dmarc"`
 	DmarcStatus string `json:"dmarc_status"`
-	record      string
+	// What DMARC Report last saw in DNS (show and index); null until a test sets it.
+	DNSRecord *string  `json:"dmarc_record"`
+	DNSErrors []string `json:"dmarc_record_errors"`
+	record    string
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -205,7 +208,8 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 			list := []map[string]any{}
 			for _, d := range f.domains {
 				list = append(list, map[string]any{"id": d.ID, "address": d.Address, "slug": d.Slug, "rua_report": d.Rua,
-					"ruf_report": d.Ruf, "mta_sts_report": d.MtaSts, "parked_domain": d.Parked, "dmarc_status": d.DmarcStatus})
+					"ruf_report": d.Ruf, "mta_sts_report": d.MtaSts, "parked_domain": d.Parked, "dmarc_status": d.DmarcStatus,
+					"dmarc_record": d.DNSRecord, "dmarc_record_errors": d.DNSErrors})
 			}
 			reply(w, 200, map[string]any{"domains": list})
 		case http.MethodPost:

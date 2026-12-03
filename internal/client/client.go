@@ -83,16 +83,19 @@ func IsInProgress(err error) bool {
 
 // Domain is the subset of the API's domain object the provider uses.
 type Domain struct {
-	ID             int64           `json:"id"`
-	Address        string          `json:"address"`
-	Slug           string          `json:"slug"`
-	RuaReport      bool            `json:"rua_report"`
-	RufReport      bool            `json:"ruf_report"`
-	MtaStsReport   bool            `json:"mta_sts_report"`
-	ParkedDomain   bool            `json:"parked_domain"`
-	HostedDmarc    bool            `json:"hosted_dmarc"`
-	DmarcStatus    string          `json:"dmarc_status"`
-	HostedServices *HostedServices `json:"hosted_services,omitempty"`
+	ID           int64  `json:"id"`
+	Address      string `json:"address"`
+	Slug         string `json:"slug"`
+	RuaReport    bool   `json:"rua_report"`
+	RufReport    bool   `json:"ruf_report"`
+	MtaStsReport bool   `json:"mta_sts_report"`
+	ParkedDomain bool   `json:"parked_domain"`
+	HostedDmarc  bool   `json:"hosted_dmarc"`
+	DmarcStatus  string `json:"dmarc_status"`
+	// The DMARC record DMARC Report last saw in DNS and the problems it found; null when none.
+	DmarcRecord       *string         `json:"dmarc_record"`
+	DmarcRecordErrors []string        `json:"dmarc_record_errors"`
+	HostedServices    *HostedServices `json:"hosted_services,omitempty"`
 }
 
 // HostedServices holds the CNAME the customer must publish for hosted DMARC.
@@ -138,6 +141,7 @@ type DmarcPolicy struct {
 	FO    string `json:"fo,omitempty"`
 	T     string `json:"t,omitempty"`
 	NP    string `json:"np,omitempty"`
+	PSD   string `json:"psd,omitempty"`
 	// Report addresses besides DMARC Report's own, as plain email addresses (the API adds mailto:).
 	AdditionalRUA []string `json:"additional_rua_emails,omitempty"`
 	AdditionalRUF []string `json:"additional_ruf_emails,omitempty"`

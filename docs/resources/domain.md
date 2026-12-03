@@ -46,9 +46,17 @@ output "dmarc_cname" {
   value       = "${dmarcreport_domain.example.hosted_dmarc_cname_host} CNAME ${dmarcreport_domain.example.hosted_dmarc_cname_value}"
 }
 
-output "dmarc_record" {
+output "hosted_dmarc_record" {
   description = "The DMARC record DMARC Report publishes for the domain."
   value       = dmarcreport_domain.example.hosted_dmarc_record
+}
+
+output "dmarc_record_in_dns" {
+  description = "The DMARC record DMARC Report last saw in DNS, and any problems it found."
+  value = {
+    record = dmarcreport_domain.example.dmarc_record
+    errors = dmarcreport_domain.example.dmarc_record_errors
+  }
 }
 ```
 
@@ -81,6 +89,8 @@ terraform import dmarcreport_domain.example 184/example-com
 
 ### Read-Only
 
+- `dmarc_record` (String) The DMARC record DMARC Report last saw in the domain's DNS, from its regular DNS refresh (about every 3 hours), in normalized tag order. A hosted DMARC change made in the DMARC Report UI shows here at once; one made through the API, as this provider does, only after the next refresh. Until then it can differ from `hosted_dmarc_record`. Null when DMARC Report has seen no record.
+- `dmarc_record_errors` (List of String) Problems DMARC Report found in `dmarc_record`. Null when there are none.
 - `dmarc_status` (String) DMARC status DMARC Report detected: `dmarc_inactive`, `dmarc_active` or `dmarc_record_published`.
 - `hosted_dmarc_cname_host` (String) Name of the CNAME to publish for hosted DMARC (e.g. `_dmarc.example.com`). Empty when hosted DMARC is off.
 - `hosted_dmarc_cname_status` (String) Whether DMARC Report found the CNAME: `found` or `not_found`. Empty when hosted DMARC is off.
@@ -105,6 +115,7 @@ Optional:
 - `forensic_report_options` (Set of String) When to send forensic reports (`fo`), any of `all_fail` (DKIM and SPF both fail), `any_fail` (either fails), `dkim_fail`, `spf_fail`. Needs a forensic report address: `ruf_report = true` or `additional_forensic_report_emails`. When not set, DMARC Report uses `any_fail` while forensic reports are on, and the provider doesn't track it.
 - `nonexistent_subdomain_policy` (String) Policy for subdomains that don't exist in DNS (`np`, RFC 9989): `none`, `quarantine` or `reject`.
 - `policy_percentage` (Number) Percentage of failing mail the policy applies to (`pct`), 0–100. RFC 9989 removed this tag; `test_mode` replaces part of it.
+- `public_suffix_domain` (Boolean) Public suffix domain (`psd`, RFC 9989): `true` publishes `psd=y`, `false` publishes `psd=n`; when not set, the tag is left out, which receivers read as unknown (`psd=u`). Set `true` only for a public suffix operated by a registry, such as a TLD; on an ordinary domain it can break DKIM and SPF alignment.
 - `spf_alignment` (String) SPF alignment (`aspf`): `relaxed` or `strict`.
 - `subdomain_policy` (String) Policy for subdomains (`sp`): `none`, `quarantine` or `reject`. Parked domains need `reject`.
 - `test_mode` (Boolean) Test mode (`t`, RFC 9989): `true` asks receivers to report without applying the policy, `false` applies it.

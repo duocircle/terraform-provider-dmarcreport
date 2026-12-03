@@ -266,9 +266,26 @@ resource "dmarcreport_domain" "this" {
   }
 }
 
-output "dmarc_record" {
+output "hosted_dmarc_record" {
   value = dmarcreport_domain.this.hosted_dmarc_record
 }
 ```
 
 `hosted_dmarc_record` shows the record DMARC Report publishes, for example `v=DMARC1; p=quarantine; ...`. See the [`dmarcreport_domain` resource](../resources/domain) for every policy attribute.
+
+## Check what DNS serves
+
+`dmarc_record` is the DMARC record DMARC Report last saw in the domain's DNS, and `dmarc_record_errors` lists the problems it found in it. DMARC Report refreshes them about every 3 hours, so right after the CNAME is published, or after Terraform changes the policy, they can still show the old record. A [`check` block](https://developer.hashicorp.com/terraform/language/checks) reports problems as a warning on every `plan` and `apply`, without blocking them:
+
+```terraform
+check "dmarc_in_dns" {
+  assert {
+    condition     = dmarcreport_domain.this.dmarc_record_errors == null
+    error_message = "DMARC Report found problems in the DMARC record of ${var.domain}: see dmarc_record_errors."
+  }
+}
+
+output "dmarc_record_in_dns" {
+  value = dmarcreport_domain.this.dmarc_record
+}
+```

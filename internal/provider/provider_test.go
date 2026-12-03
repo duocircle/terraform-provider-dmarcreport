@@ -633,22 +633,29 @@ func TestPolicyFromRecordNewTags(t *testing.T) {
 	ctx := context.Background()
 	prior, _ := types.ObjectValue(policyAttrTypes, map[string]attr.Value{
 		"policy": types.StringValue("none"), "subdomain_policy": types.StringNull(), "nonexistent_subdomain_policy": types.StringNull(),
-		"policy_percentage": types.Int64Null(), "test_mode": types.BoolNull(),
+		"policy_percentage": types.Int64Null(), "test_mode": types.BoolNull(), "public_suffix_domain": types.BoolNull(),
 		"dkim_alignment": types.StringNull(), "spf_alignment": types.StringNull(),
 		"forensic_report_options":            stringSetValue([]string{"any_fail"}),
 		"additional_aggregate_report_emails": types.SetNull(types.StringType),
 		"additional_forensic_report_emails":  types.SetNull(types.StringType),
 	})
 	record := "v=DMARC1; p=none; rua=mailto:abc.a@dev.dmarcinput.com,MAILTO:Dmarc@Example.com!10m, mailto:b@example.org; " +
-		"ruf=mailto:abc.f@dmarcinput.com,mailto:f@example.com; t=y; np=reject; fo=d:1"
+		"ruf=mailto:abc.f@dmarcinput.com,mailto:f@example.com; t=y; np=reject; fo=d:1; psd=n"
 	var p policyModel
 	if d := policyFromRecord(ctx, record, prior).As(ctx, &p, objectAsOptions); d.HasError() {
 		t.Fatal(d)
 	}
 	got := func(s types.Set) string { return strings.Join(setStrings(s), " ") }
 	if got(p.AdditionalAggregateEmails) != "Dmarc@Example.com b@example.org" || got(p.AdditionalForensicEmails) != "f@example.com" ||
-		got(p.ForensicReportOptions) != "any_fail dkim_fail" || !p.TestMode.ValueBool() || p.NonexistentSubdomainPolicy.ValueString() != "reject" {
+		got(p.ForensicReportOptions) != "any_fail dkim_fail" || !p.TestMode.ValueBool() || p.NonexistentSubdomainPolicy.ValueString() != "reject" ||
+		p.PublicSuffixDomain.IsNull() || p.PublicSuffixDomain.ValueBool() {
 		t.Fatalf("parsed %+v", p)
+	}
+	// psd: y reads as true; u (the UI's default) and anything else as null.
+	for rec, want := range map[string]string{"psd=y": "true", "psd=u": "<null>", "psd=x": "<null>"} {
+		if d := policyFromRecord(ctx, "v=DMARC1; p=none; "+rec, prior).As(ctx, &p, objectAsOptions); d.HasError() || p.PublicSuffixDomain.String() != want {
+			t.Fatalf("%s: public_suffix_domain = %v, %v", rec, p.PublicSuffixDomain, d)
+		}
 	}
 	// Forensic options managed but missing from the record (e.g. the API dropped them): null, so the plan shows them.
 	if d := policyFromRecord(ctx, "v=DMARC1; p=none", prior).As(ctx, &p, objectAsOptions); d.HasError() || !p.ForensicReportOptions.IsNull() {
@@ -660,19 +667,19 @@ func TestPolicyMapsToTags(t *testing.T) {
 	pm := policyModel{
 		Policy: types.StringValue("reject"), SubdomainPolicy: types.StringValue("quarantine"),
 		NonexistentSubdomainPolicy: types.StringValue("reject"), PolicyPercentage: types.Int64Value(50),
-		TestMode: types.BoolValue(false), DKIMAlignment: types.StringValue("strict"), SPFAlignment: types.StringValue("relaxed"),
+		TestMode: types.BoolValue(false), PublicSuffixDomain: types.BoolValue(true), DKIMAlignment: types.StringValue("strict"), SPFAlignment: types.StringValue("relaxed"),
 		ForensicReportOptions:     stringSetValue([]string{"spf_fail", "all_fail"}),
 		AdditionalAggregateEmails: stringSetValue([]string{"a@example.com"}),
 		AdditionalForensicEmails:  types.SetNull(types.StringType),
 	}
 	got := pm.dmarcPolicy(true)
-	if got.P != "reject" || got.SP != "quarantine" || got.NP != "reject" || *got.Pct != 50 || got.T != "n" ||
+	if got.P != "reject" || got.SP != "quarantine" || got.NP != "reject" || *got.Pct != 50 || got.T != "n" || got.PSD != "y" ||
 		got.ADKIM != "s" || got.ASPF != "r" || got.FO != "0:s" || len(got.AdditionalRUA) != 1 || got.AdditionalRUF != nil {
 		t.Fatalf("dmarcPolicy = %+v", got)
 	}
 	// Forensic options not set: the default fo=1 while forensic reports are on, nothing otherwise.
-	pm.ForensicReportOptions, pm.TestMode = types.SetNull(types.StringType), types.BoolNull()
-	if got := pm.dmarcPolicy(true); got.FO != "1" || got.T != "" {
+	pm.ForensicReportOptions, pm.TestMode, pm.PublicSuffixDomain = types.SetNull(types.StringType), types.BoolNull(), types.BoolNull()
+	if got := pm.dmarcPolicy(true); got.FO != "1" || got.T != "" || got.PSD != "" {
 		t.Fatalf("dmarcPolicy = %+v", got)
 	}
 	if got := pm.dmarcPolicy(false); got.FO != "" {
@@ -694,7 +701,8 @@ func TestPolicyV0Upgrade(t *testing.T) {
 	if p.Policy.ValueString() != "reject" || !p.SubdomainPolicy.IsNull() || p.PolicyPercentage.ValueInt64() != 25 ||
 		p.DKIMAlignment.ValueString() != "relaxed" || !p.SPFAlignment.IsNull() || p.TestMode.IsNull() || p.TestMode.ValueBool() ||
 		p.NonexistentSubdomainPolicy.ValueString() != "none" || strings.Join(setStrings(p.ForensicReportOptions), " ") != "any_fail dkim_fail" ||
-		strings.Join(setStrings(p.AdditionalAggregateEmails), " ") != "a@example.com" || !p.AdditionalForensicEmails.IsNull() {
+		strings.Join(setStrings(p.AdditionalAggregateEmails), " ") != "a@example.com" || !p.AdditionalForensicEmails.IsNull() ||
+		!p.PublicSuffixDomain.IsNull() {
 		t.Fatalf("upgraded %+v", p)
 	}
 }

@@ -34,6 +34,8 @@ type domainSummary struct {
 	MtaStsReport types.Bool   `tfsdk:"mta_sts_report"`
 	ParkedDomain types.Bool   `tfsdk:"parked_domain"`
 	DmarcStatus  types.String `tfsdk:"dmarc_status"`
+	DmarcRecord  types.String `tfsdk:"dmarc_record"`
+	DmarcErrors  types.List   `tfsdk:"dmarc_record_errors"`
 }
 
 func (d *domainsDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -61,6 +63,9 @@ func (d *domainsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 					"mta_sts_report": schema.BoolAttribute{Computed: true, MarkdownDescription: "MTA-STS reports on."},
 					"parked_domain":  schema.BoolAttribute{Computed: true, MarkdownDescription: "Parked domain."},
 					"dmarc_status":   schema.StringAttribute{Computed: true, MarkdownDescription: "DMARC status DMARC Report detected."},
+					"dmarc_record":   schema.StringAttribute{Computed: true, MarkdownDescription: dnsRecordDescription},
+					"dmarc_record_errors": schema.ListAttribute{Computed: true, ElementType: types.StringType,
+						MarkdownDescription: dnsRecordErrorsDescription},
 				}},
 			},
 		},
@@ -98,10 +103,12 @@ func (d *domainsDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	m.AccountID = types.StringValue(account)
 	m.Domains = make([]domainSummary, 0, len(list))
 	for _, x := range list {
+		rec, errs := dnsRecord(&x)
 		m.Domains = append(m.Domains, domainSummary{
 			ID: types.StringValue(strconv.FormatInt(x.ID, 10)), Address: types.StringValue(x.Address), Slug: types.StringValue(x.Slug),
 			RuaReport: types.BoolValue(x.RuaReport), RufReport: types.BoolValue(x.RufReport), MtaStsReport: types.BoolValue(x.MtaStsReport),
 			ParkedDomain: types.BoolValue(x.ParkedDomain), DmarcStatus: types.StringValue(x.DmarcStatus),
+			DmarcRecord: rec, DmarcErrors: errs,
 		})
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
