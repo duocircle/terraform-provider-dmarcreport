@@ -138,6 +138,7 @@ type DmarcPolicy struct {
 	FO    string `json:"fo,omitempty"`
 	T     string `json:"t,omitempty"`
 	NP    string `json:"np,omitempty"`
+	PSD   string `json:"psd,omitempty"`
 	// Report addresses besides DMARC Report's own, as plain email addresses (the API adds mailto:).
 	AdditionalRUA []string `json:"additional_rua_emails,omitempty"`
 	AdditionalRUF []string `json:"additional_ruf_emails,omitempty"`

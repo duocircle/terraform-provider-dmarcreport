@@ -196,7 +196,7 @@ func TestPublishNotPublishedIsError(t *testing.T) {
 func TestPublishSendsEveryTag(t *testing.T) {
 	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
-		want := `{"p":"reject","sp":"none","pct":50,"adkim":"s","aspf":"r","fo":"1:d","t":"y","np":"reject",` +
+		want := `{"p":"reject","sp":"none","pct":50,"adkim":"s","aspf":"r","fo":"1:d","t":"y","np":"reject","psd":"n",` +
 			`"additional_rua_emails":["a@example.com"],"additional_ruf_emails":["f@example.com"],"publish":"true"}`
 		if string(b) != want {
 			t.Errorf("body = %s\nwant   %s", b, want)
@@ -205,7 +205,7 @@ func TestPublishSendsEveryTag(t *testing.T) {
 	})
 	pct := int64(50)
 	err := c.PublishDmarcPolicy(context.Background(), "1", "2", DmarcPolicy{P: "reject", SP: "none", Pct: &pct, ADKIM: "s", ASPF: "r",
-		FO: "1:d", T: "y", NP: "reject", AdditionalRUA: []string{"a@example.com"}, AdditionalRUF: []string{"f@example.com"}})
+		FO: "1:d", T: "y", NP: "reject", PSD: "n", AdditionalRUA: []string{"a@example.com"}, AdditionalRUF: []string{"f@example.com"}})
 	if err != nil {
 		t.Fatal(err)
 	}

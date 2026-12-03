@@ -24,7 +24,7 @@ var stringSet = types.SetType{ElemType: types.StringType}
 
 var policyAttrTypes = map[string]attr.Type{
 	"policy": types.StringType, "subdomain_policy": types.StringType, "nonexistent_subdomain_policy": types.StringType,
-	"policy_percentage": types.Int64Type, "test_mode": types.BoolType,
+	"policy_percentage": types.Int64Type, "test_mode": types.BoolType, "public_suffix_domain": types.BoolType,
 	"dkim_alignment": types.StringType, "spf_alignment": types.StringType, "forensic_report_options": stringSet,
 	"additional_aggregate_report_emails": stringSet, "additional_forensic_report_emails": stringSet,
 }
@@ -35,6 +35,7 @@ type policyModel struct {
 	NonexistentSubdomainPolicy types.String `tfsdk:"nonexistent_subdomain_policy"`
 	PolicyPercentage           types.Int64  `tfsdk:"policy_percentage"`
 	TestMode                   types.Bool   `tfsdk:"test_mode"`
+	PublicSuffixDomain         types.Bool   `tfsdk:"public_suffix_domain"`
 	DKIMAlignment              types.String `tfsdk:"dkim_alignment"`
 	SPFAlignment               types.String `tfsdk:"spf_alignment"`
 	ForensicReportOptions      types.Set    `tfsdk:"forensic_report_options"`
@@ -46,6 +47,7 @@ var policies = []string{"none", "quarantine", "reject"}
 
 // Attribute value -> DMARC tag value.
 var (
+	yesNo         = map[bool]string{true: "y", false: "n"}
 	alignmentTags = map[string]string{"relaxed": "r", "strict": "s"}
 	forensicTags  = map[string]string{"all_fail": "0", "any_fail": "1", "dkim_fail": "d", "spf_fail": "s"}
 )
@@ -101,6 +103,11 @@ func policySchema() schema.Attribute {
 				MarkdownDescription: "Test mode (`t`, RFC 9989): `true` asks receivers to report without applying the policy, `false` applies it.",
 				Optional:            true,
 			},
+			"public_suffix_domain": schema.BoolAttribute{
+				MarkdownDescription: "Public suffix domain (`psd`, RFC 9989): `true` publishes `psd=y`, `false` publishes `psd=n`; when not set, the tag is left out, which receivers read as unknown (`psd=u`). " +
+					"Set `true` only for a public suffix operated by a registry, such as a TLD; on an ordinary domain it can break DKIM and SPF alignment.",
+				Optional: true,
+			},
 			"dkim_alignment": schema.StringAttribute{
 				MarkdownDescription: "DKIM alignment (`adkim`): `relaxed` or `strict`.",
 				Optional:            true,
@@ -145,7 +152,10 @@ func (pm policyModel) dmarcPolicy(rufOn bool) client.DmarcPolicy {
 		AdditionalRUA: setStrings(pm.AdditionalAggregateEmails), AdditionalRUF: setStrings(pm.AdditionalForensicEmails),
 	}
 	if !pm.TestMode.IsNull() {
-		p.T = map[bool]string{true: "y", false: "n"}[pm.TestMode.ValueBool()]
+		p.T = yesNo[pm.TestMode.ValueBool()]
+	}
+	if !pm.PublicSuffixDomain.IsNull() {
+		p.PSD = yesNo[pm.PublicSuffixDomain.ValueBool()]
 	}
 	var fo []string
 	for _, v := range setStrings(pm.ForensicReportOptions) {
@@ -180,9 +190,11 @@ func policyFromRecord(ctx context.Context, record string, prior types.Object) ty
 	if n, err := strconv.ParseInt(tags["pct"], 10, 64); err == nil {
 		pct = types.Int64Value(n)
 	}
-	test := types.BoolNull()
-	if v, ok := map[string]bool{"y": true, "n": false}[tags["t"]]; ok {
-		test = types.BoolValue(v)
+	flag := func(k string) types.Bool { // y/n; u, absent or anything else reads as null
+		if v, ok := map[string]bool{"y": true, "n": false}[tags[k]]; ok {
+			return types.BoolValue(v)
+		}
+		return types.BoolNull()
 	}
 	fo := types.SetNull(types.StringType)
 	var pm policyModel
@@ -191,7 +203,7 @@ func policyFromRecord(ctx context.Context, record string, prior types.Object) ty
 	}
 	obj, _ := types.ObjectValue(policyAttrTypes, map[string]attr.Value{
 		"policy": str("p"), "subdomain_policy": str("sp"), "nonexistent_subdomain_policy": str("np"),
-		"policy_percentage": pct, "test_mode": test,
+		"policy_percentage": pct, "test_mode": flag("t"), "public_suffix_domain": flag("psd"),
 		"dkim_alignment": word(alignmentTags, "adkim"), "spf_alignment": word(alignmentTags, "aspf"),
 		"forensic_report_options":            fo,
 		"additional_aggregate_report_emails": stringSetValue(additionalAddresses(tags["rua"])),
@@ -284,7 +296,7 @@ func (o policyV0Model) upgrade() types.Object {
 	}
 	obj, _ := types.ObjectValue(policyAttrTypes, map[string]attr.Value{
 		"policy": o.P, "subdomain_policy": o.SP, "nonexistent_subdomain_policy": o.NP,
-		"policy_percentage": o.Pct, "test_mode": test,
+		"policy_percentage": o.Pct, "test_mode": test, "public_suffix_domain": types.BoolNull(),
 		"dkim_alignment": word(alignmentTags, o.ADKIM), "spf_alignment": word(alignmentTags, o.ASPF),
 		"forensic_report_options":            fo,
 		"additional_aggregate_report_emails": o.RUA,

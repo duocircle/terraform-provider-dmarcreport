@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+ENHANCEMENTS:
+
+* resource/dmarcreport_domain: Add `public_suffix_domain` to `hosted_dmarc_policy` (DMARC `psd` tag)
+
 ## 0.3.1
 
 NOTES:
