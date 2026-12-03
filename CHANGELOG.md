@@ -4,6 +4,8 @@
 
 ENHANCEMENTS:
 
+* data-source/dmarcreport_domains: Add `dmarc_record` and `dmarc_record_errors` to each domain
+* resource/dmarcreport_domain: Add `dmarc_record` and `dmarc_record_errors`: the DMARC record DMARC Report last saw in DNS, and the problems it found
 * resource/dmarcreport_domain: Add `public_suffix_domain` to `hosted_dmarc_policy` (DMARC `psd` tag)
 
 ## 0.3.1

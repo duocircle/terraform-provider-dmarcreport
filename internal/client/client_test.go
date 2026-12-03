@@ -250,3 +250,19 @@ func TestRateLimiterSpacesRequests(t *testing.T) {
 		t.Fatalf("3 requests took %v, want >= 40ms", el)
 	}
 }
+
+func TestGetDomainDecodesDNSRecord(t *testing.T) {
+	body := `{"id":2,"address":"example.com","dmarc_record":"v=DMARC1; p=none","dmarc_record_errors":["pct is deprecated"]}`
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, body)
+	})
+	d, err := c.GetDomain(context.Background(), "1", "2")
+	if err != nil || d.DmarcRecord == nil || *d.DmarcRecord != "v=DMARC1; p=none" || len(d.DmarcRecordErrors) != 1 {
+		t.Fatalf("GetDomain = %+v, %v", d, err)
+	}
+	body = `{"id":2,"address":"example.com","dmarc_record":null,"dmarc_record_errors":null}`
+	if d, err = c.GetDomain(context.Background(), "1", "2"); err != nil || d.DmarcRecord != nil || d.DmarcRecordErrors != nil {
+		t.Fatalf("GetDomain = %+v, %v", d, err)
+	}
+}

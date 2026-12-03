@@ -33,6 +33,7 @@ func TestUpdate_keepsPriorStateWhenRereadFails(t *testing.T) {
 		DmarcStatus: types.StringValue("dmarc_inactive"), MtaStsReport: types.BoolValue(false),
 		HostedDmarcCnameHost: types.StringValue(""), HostedDmarcCnameValue: types.StringValue(""),
 		HostedDmarcCnameStatus: types.StringValue(""),
+		DmarcRecord:            types.StringNull(), DmarcRecordErrors: types.ListNull(types.StringType),
 	}
 	planned := prior
 	planned.RufReport = types.BoolValue(true)

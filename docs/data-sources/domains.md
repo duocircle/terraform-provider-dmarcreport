@@ -37,6 +37,8 @@ output "domain_addresses" {
 Read-Only:
 
 - `address` (String) Domain name.
+- `dmarc_record` (String) The DMARC record DMARC Report last saw in the domain's DNS, from its regular DNS refresh (about every 3 hours), in normalized tag order. It can differ from `hosted_dmarc_record` until DNS and that refresh catch up. Null when DMARC Report has seen no record.
+- `dmarc_record_errors` (List of String) Problems DMARC Report found in `dmarc_record`. Null when there are none.
 - `dmarc_status` (String) DMARC status DMARC Report detected.
 - `id` (String) Numeric domain ID.
 - `mta_sts_report` (Boolean) MTA-STS reports on.

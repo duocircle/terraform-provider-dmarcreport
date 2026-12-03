@@ -50,6 +50,14 @@ output "dmarc_record" {
   description = "The DMARC record DMARC Report publishes for the domain."
   value       = dmarcreport_domain.example.hosted_dmarc_record
 }
+
+output "dmarc_record_in_dns" {
+  description = "The DMARC record DMARC Report last saw in DNS, and any problems it found."
+  value = {
+    record = dmarcreport_domain.example.dmarc_record
+    errors = dmarcreport_domain.example.dmarc_record_errors
+  }
+}
 ```
 
 To publish the hosted DMARC CNAME with your DNS provider in the same apply, see the guide [Hosted DMARC with your DNS provider](../guides/hosted-dmarc-dns).
@@ -81,6 +89,8 @@ terraform import dmarcreport_domain.example 184/example-com
 
 ### Read-Only
 
+- `dmarc_record` (String) The DMARC record DMARC Report last saw in the domain's DNS, from its regular DNS refresh (about every 3 hours), in normalized tag order. It can differ from `hosted_dmarc_record` until DNS and that refresh catch up. Null when DMARC Report has seen no record.
+- `dmarc_record_errors` (List of String) Problems DMARC Report found in `dmarc_record`. Null when there are none.
 - `dmarc_status` (String) DMARC status DMARC Report detected: `dmarc_inactive`, `dmarc_active` or `dmarc_record_published`.
 - `hosted_dmarc_cname_host` (String) Name of the CNAME to publish for hosted DMARC (e.g. `_dmarc.example.com`). Empty when hosted DMARC is off.
 - `hosted_dmarc_cname_status` (String) Whether DMARC Report found the CNAME: `found` or `not_found`. Empty when hosted DMARC is off.

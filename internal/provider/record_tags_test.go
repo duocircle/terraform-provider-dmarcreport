@@ -222,3 +222,51 @@ func TestDomain_publicSuffixDomain(t *testing.T) {
 	}
 	e.run(t, resource.TestCase{CheckDestroy: e.checkDestroy, Steps: steps})
 }
+
+// The record DMARC Report saw in DNS is read on every refresh; a change there is not a change to apply.
+func TestDomain_dnsRecord(t *testing.T) {
+	e := newTestEnv(t)
+	if e.real() {
+		t.Skip("fake API only")
+	}
+	addr := testAddress()
+	res := "dmarcreport_domain.test"
+	rec, errs := tfjsonpath.New("dmarc_record"), tfjsonpath.New("dmarc_record_errors")
+	cfg := domainConfig(e, addr, "rua_report = true\nruf_report = false") + `
+data "dmarcreport_domains" "all" {
+  depends_on = [dmarcreport_domain.test]
+}`
+	seen := "v=DMARC1; p=reject; rua=mailto:x.a@dmarcinput.com"
+	e.run(t, resource.TestCase{
+		CheckDestroy: e.checkDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: cfg,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(res, rec, knownvalue.Null()),
+					statecheck.ExpectKnownValue(res, errs, knownvalue.Null()),
+				},
+			},
+			{
+				PreConfig: func() {
+					d := e.fake.byAddress(addr)
+					e.fake.mu.Lock()
+					d.DNSRecord, d.DNSErrors = &seen, []string{"pct is deprecated"}
+					e.fake.mu.Unlock()
+				},
+				Config: cfg,
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(res, plancheck.ResourceActionNoop),
+				}},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(res, rec, knownvalue.StringExact(seen)),
+					statecheck.ExpectKnownValue(res, errs, knownvalue.ListExact([]knownvalue.Check{knownvalue.StringExact("pct is deprecated")})),
+					statecheck.ExpectKnownValue("data.dmarcreport_domains.all", tfjsonpath.New("domains"),
+						knownvalue.ListPartial(map[int]knownvalue.Check{0: knownvalue.ObjectPartial(map[string]knownvalue.Check{
+							"dmarc_record": knownvalue.StringExact(seen),
+						})})),
+				},
+			},
+		},
+	})
+}
