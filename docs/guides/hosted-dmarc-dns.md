@@ -275,7 +275,7 @@ output "hosted_dmarc_record" {
 
 ## Check what DNS serves
 
-`dmarc_record` is the DMARC record DMARC Report last saw in the domain's DNS, and `dmarc_record_errors` lists the problems it found in it. DMARC Report refreshes them about every 3 hours, so right after the CNAME is published they can still show the old record. A [`check` block](https://developer.hashicorp.com/terraform/language/checks) reports problems as a warning on every `plan` and `apply`, without blocking them:
+`dmarc_record` is the DMARC record DMARC Report last saw in the domain's DNS, and `dmarc_record_errors` lists the problems it found in it. DMARC Report refreshes them about every 3 hours, so right after the CNAME is published, or after Terraform changes the policy, they can still show the old record. A [`check` block](https://developer.hashicorp.com/terraform/language/checks) reports problems as a warning on every `plan` and `apply`, without blocking them:
 
 ```terraform
 check "dmarc_in_dns" {

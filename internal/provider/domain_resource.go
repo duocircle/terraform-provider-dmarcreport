@@ -615,7 +615,8 @@ func setStrings(s types.Set) []string {
 
 const (
 	dnsRecordDescription = "The DMARC record DMARC Report last saw in the domain's DNS, from its regular DNS refresh (about every 3 hours), in normalized tag order. " +
-		"It can differ from `hosted_dmarc_record` until DNS and that refresh catch up. Null when DMARC Report has seen no record."
+		"A hosted DMARC change made in the DMARC Report UI shows here at once; one made through the API, as this provider does, only after the next refresh. " +
+		"Until then it can differ from `hosted_dmarc_record`. Null when DMARC Report has seen no record."
 	dnsRecordErrorsDescription = "Problems DMARC Report found in `dmarc_record`. Null when there are none."
 )
 
