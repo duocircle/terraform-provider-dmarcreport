@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+NOTES:
+
+* provider: The README, the provider example and the DNS examples require `~> 0.4`, because the guide uses `dmarc_record_errors`. No code changes.
+
 ## 0.4.0
 
 NOTES:
