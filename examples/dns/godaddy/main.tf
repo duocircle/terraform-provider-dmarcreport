@@ -15,7 +15,7 @@ terraform {
   required_providers {
     dmarcreport = {
       source  = "duocircle/dmarcreport"
-      version = "~> 0.3"
+      version = "~> 0.4"
     }
     godaddy = {
       source  = "n3integration/godaddy"
